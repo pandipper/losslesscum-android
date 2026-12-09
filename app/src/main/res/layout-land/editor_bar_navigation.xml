@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/navBar"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center">
+
+    <!--
+      Six entries, top to bottom: export, lock, subtitle, settings, home, snapshot.
+      Undo/redo were removed here because they now sit on the timeline row; the slot is filled by
+      the audio-track entry on the right sidebar instead.
+    -->
+    <ImageButton
+        android:id="@+id/btnExport"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_export_24"
+        android:background="@drawable/rounded_button"
+        android:contentDescription="@string/export"
+        android:tooltipText="@string/export"
+        app:tint="?attr/colorOnPrimary"/>
+
+    <ImageButton
+        android:id="@+id/btnLockSegment"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_lock_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/lock_segment"
+        android:tooltipText="@string/lock_segment"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_subtitle_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/subtitle_pick"
+        android:tooltipText="@string/subtitle_pick"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSettings"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_settings_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/settings"
+        android:tooltipText="@string/settings"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnHome"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_home_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/home"
+        android:tooltipText="@string/home"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSnapshot"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_camera_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/snapshot"
+        android:tooltipText="@string/snapshot"
+        app:tint="?attr/colorOnSurface"/>
+
+</LinearLayout>

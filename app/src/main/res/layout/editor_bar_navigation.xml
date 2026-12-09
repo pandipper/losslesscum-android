@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/navBar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp">
+
+    <!--
+      Six entries, order: export, lock, subtitle, settings, home, snapshot.
+      Undo/redo used to live here; they moved to the timeline row, which is also why this row can
+      fit six items without captions.
+    -->
+    <ImageButton
+        android:id="@+id/btnExport"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_export_24"
+        android:background="@drawable/rounded_button"
+        android:contentDescription="@string/export"
+        android:tooltipText="@string/export"
+        app:tint="?attr/colorOnPrimary"/>
+
+    <ImageButton
+        android:id="@+id/btnLockSegment"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_lock_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/lock_segment"
+        android:tooltipText="@string/lock_segment"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSubtitle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_subtitle_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/subtitle_pick"
+        android:tooltipText="@string/subtitle_pick"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSettings"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_settings_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/settings"
+        android:tooltipText="@string/settings"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnHome"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_home_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/home"
+        android:tooltipText="@string/home"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSnapshot"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_camera_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/snapshot"
+        android:tooltipText="@string/snapshot"
+        app:tint="?attr/colorOnSurface"/>
+
+</LinearLayout>

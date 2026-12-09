@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  OPPO Sans UI is a GB2312 subset: it covers Latin-1 base letters plus the 6763
+  common hanzi, but it has no German umlauts (a/o/u with diaeresis, sharp s).
+  Declaring it as a single-font family would render those as tofu in the German
+  locale, so the system default family is appended as a fallback. Android walks
+  the list per glyph, so hanzi still come from OPPO Sans UI while any glyph it
+  lacks falls through to Roboto/Noto.
+-->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:font="@font/oppo_sans_ui"
+        android:fontStyle="normal"
+        android:fontWeight="600" />
+    <font
+        android:font="@font/oppo_sans_ui"
+        android:fontStyle="italic"
+        android:fontWeight="600" />
+</font-family>

@@ -1,0 +1,28 @@
+# Normalize line endings for the repository.
+#
+# Without this, this machine's system-level `core.autocrlf=true` decides what happens,
+# and the working tree gets CRLF back for everything — including the POSIX shell
+# scripts and `gradlew`, which then fail on the ubuntu-latest CI runners that
+# .github/workflows uses. Declaring the intent here makes the checkout independent of
+# every contributor's local git config.
+
+* text=auto eol=lf
+
+# Shell entry points must be LF and executable on Linux runners.
+*.sh            text eol=lf
+gradlew         text eol=lf
+
+# Windows batch files must be CRLF or cmd.exe mis-parses them.
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+
+# Binary assets: never touch, never diff as text.
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.webp          binary
+*.ttf           binary
+*.otf           binary
+*.jar           binary
+*.keystore      binary
+*.jks           binary

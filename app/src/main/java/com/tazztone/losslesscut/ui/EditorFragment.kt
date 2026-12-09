@@ -1,0 +1,821 @@
+package com.tazztone.losslesscut.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.widget.TooltipCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.tazztone.losslesscut.R
+import com.tazztone.losslesscut.domain.model.*
+import com.tazztone.losslesscut.domain.model.SrtCodec
+import com.tazztone.losslesscut.util.asString
+import com.tazztone.losslesscut.util.setupAutoRepeat
+import com.tazztone.losslesscut.utils.MediaDeletionResult
+import com.tazztone.losslesscut.utils.StorageUtils
+import com.tazztone.losslesscut.databinding.FragmentEditorBinding
+import com.tazztone.losslesscut.viewmodel.VideoEditingEvent
+import com.tazztone.losslesscut.viewmodel.VideoEditingUiState
+import com.tazztone.losslesscut.viewmodel.VideoEditingViewModel
+import com.tazztone.losslesscut.viewmodel.ExportSettings
+import com.tazztone.losslesscut.ui.editor.SegmentActionPopup
+import com.tazztone.losslesscut.ui.compose.settings.SettingsBottomSheetDialogFragment
+import com.tazztone.losslesscut.ui.compose.loading.LoadingOverlay
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.*
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
+
+    private var _binding: FragmentEditorBinding? = null
+    private val binding get() = _binding!!
+
+    private lateinit var rotationManager: RotationManager
+    private lateinit var shortcutHandler: ShortcutHandler
+    private lateinit var playlistDelegate: com.tazztone.losslesscut.ui.editor.PlaylistDelegate
+    
+    private lateinit var progressTicker: com.tazztone.losslesscut.ui.editor.PlaybackProgressTicker
+    private lateinit var seekerDelegate: com.tazztone.losslesscut.ui.editor.TimelineSeekerDelegate
+    private lateinit var smartCutController: com.tazztone.losslesscut.ui.editor.SmartCutOverlayController
+    private lateinit var exportOptionsController: com.tazztone.losslesscut.ui.editor.ExportOptionsDialogPresenter
+    private lateinit var backPressDelegate: com.tazztone.losslesscut.ui.editor.BackPressDelegate
+    private lateinit var segmentActionPopup: SegmentActionPopup
+    
+    private var isDraggingTimeline = false
+    private var lastLoadedClipId: UUID? = null
+
+    /** Playhead to restore once the player reaches STATE_READY after an orientation change. */
+    private var pendingResumePositionMs = -1L
+
+    @Inject
+    lateinit var storageUtils: StorageUtils
+
+    @Inject
+    lateinit var workingDirectoryStore: com.tazztone.losslesscut.data.WorkingDirectoryStore
+
+    @Inject
+    lateinit var editStatsStore: com.tazztone.losslesscut.data.EditStatsStore
+
+    private var pendingDeleteMediaStoreUris: List<Uri> = emptyList()
+    private var pendingDeleteDeferredUris: List<Uri> = emptyList()
+    private var pendingDeletePermissionApproved: Boolean? = null
+
+    private val deletePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        pendingDeletePermissionApproved = result.resultCode == Activity.RESULT_OK
+        if (view != null) {
+            handlePendingDeletePermission()
+        }
+    }
+
+
+    private fun persistReadPermission(uri: Uri) {
+        try {
+            requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Some providers grant only a temporary read permission.
+        }
+    }
+
+    override fun getPlayerView() = binding.playerSection.playerView
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        _binding = FragmentEditorBinding.bind(view)
+        handlePendingDeletePermission()
+        segmentActionPopup = SegmentActionPopup(requireContext())
+        
+        playerManager = PlayerManager(
+            context = requireContext(),
+            playerView = binding.playerSection.playerView,
+            viewModel = viewModel,
+            onStateChanged = { state ->
+                if (state == Player.STATE_READY) {
+                    // Apply a pending orientation-change seek once the new player can accept it.
+                    val resumeMs = pendingResumePositionMs
+                    if (resumeMs >= 0L) {
+                        pendingResumePositionMs = -1L
+                        playerManager.seekTo(resumeMs)
+                    }
+                    seekerDelegate.setVideoDuration(playerManager.duration)
+                    updateDurationDisplay(playerManager.currentPosition, playerManager.duration)
+                    binding.seekerContainer.customVideoSeeker.setSeekPosition(playerManager.currentPosition)
+                }
+                updatePlaybackIcons()
+            },
+            onMediaTransition = { index ->
+                if (::playlistDelegate.isInitialized) {
+                    playlistDelegate.updateSelection(index)
+                }
+            },
+            onIsPlayingChanged = { isPlaying ->
+                updatePlaybackIcons()
+                if (isPlaying) progressTicker.start() else progressTicker.stop()
+            },
+            onPlaybackParametersChanged = { speed, pitch ->
+                updatePlaybackSpeedUI(speed)
+                viewModel.setPlaybackParameters(speed, pitch)
+            }
+        )
+        playerManager.setOnFrameStepRequested { position ->
+            binding.seekerContainer.customVideoSeeker.setSeekPosition(position)
+            updateDurationDisplay(position, playerManager.duration)
+        }
+        playerManager.initialize()
+
+        // The rotate button recreates the Activity, so the freshly built player must seek back to
+        // wherever the user was instead of showing 00:00.
+        resumePlayheadAfterOrientation()
+
+        progressTicker = com.tazztone.losslesscut.ui.editor.PlaybackProgressTicker(
+            scope = viewLifecycleOwner.lifecycleScope,
+            seeker = binding.seekerContainer.customVideoSeeker,
+            playerManager = playerManager,
+            onUpdate = { current, total -> updateDurationDisplay(current, total) }
+        )
+
+        seekerDelegate = com.tazztone.losslesscut.ui.editor.TimelineSeekerDelegate(
+            seeker = binding.seekerContainer.customVideoSeeker,
+            viewModel = viewModel,
+            playerManager = playerManager,
+            onSeek = { pos -> updateDurationDisplay(pos, playerManager.duration) },
+            onDraggingChanged = { dragging -> 
+                isDraggingTimeline = dragging
+                progressTicker.isDraggingTimeline = dragging
+            }
+        )
+
+        smartCutController = com.tazztone.losslesscut.ui.editor.SmartCutOverlayController(
+            requireContext(), viewLifecycleOwner.lifecycleScope, binding, viewModel
+        ).apply {
+            viewLifecycleOwner.lifecycle.addObserver(this)
+        }
+
+        exportOptionsController = com.tazztone.losslesscut.ui.editor.ExportOptionsDialogPresenter(
+            context = requireContext(),
+            layoutInflater = layoutInflater,
+            lastChoices = {
+                com.tazztone.losslesscut.ui.editor.ExportOptionsDialogPresenter.ExportChoices(
+                    mergeSegments = viewModel.mergeSegmentsDefault(),
+                    deleteOriginal = viewModel.deleteOriginalDefault(),
+                    archive = viewModel.archiveAfterExportDefault()
+                )
+            },
+            onChoicesChanged = { choices ->
+                viewModel.rememberExportChoices(
+                    merge = choices.mergeSegments,
+                    deleteOriginal = choices.deleteOriginal
+                )
+                viewModel.rememberArchiveChoice(choices.archive)
+            },
+            onExport = viewModel::exportSegments
+        )
+
+        backPressDelegate = com.tazztone.losslesscut.ui.editor.BackPressDelegate(
+            context = requireContext(),
+            isDirty = viewModel.isDirty,
+            onConfirmExit = {
+                viewModel.discardSession {
+                    activity?.onBackPressedDispatcher?.onBackPressed()
+                }
+            }
+        )
+
+        rotationManager = RotationManager(
+            badgeRotate = binding.editingControls.badgeRotate,
+            btnRotate = binding.editingControls.btnRotate,
+            tvRotateEmoji = binding.editingControls.tvRotateEmoji,
+            playerView = binding.playerSection.playerView
+        )
+        shortcutHandler = ShortcutHandler(
+            viewModel = viewModel,
+            playerManager = playerManager,
+            onSplit = { splitCurrentSegment() },
+            onSetIn = { setInPoint() },
+            onSetOut = { setOutPoint() },
+            onRestore = { 
+                val uris = activity?.intent?.let { intent ->
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableArrayListExtra(VideoEditingActivity.EXTRA_VIDEO_URIS, Uri::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableArrayListExtra(VideoEditingActivity.EXTRA_VIDEO_URIS)
+                    }
+                }
+                if (uris != null && uris.isNotEmpty()) {
+                    val sessionId = activity?.intent?.getStringExtra(VideoEditingActivity.EXTRA_SESSION_ID)
+                        ?: HashUtils.sha256(uris[0].toString())
+                    viewModel.restoreSession(sessionId)
+                }
+            }
+        )
+
+        initializeViews()
+        setupCustomSeeker()
+        observeViewModel()
+        setupBackPressed()
+
+        binding.seekerContainer.customVideoSeeker.isLosslessMode = true
+    }
+
+    private fun initializeViews() {
+        binding.loadingScreen.composeLoadingView.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+        )
+
+        playlistDelegate = com.tazztone.losslesscut.ui.editor.PlaylistDelegate(
+            container = binding.playlistArea.root,
+            recyclerView = binding.playlistArea.rvClips,
+            viewModel = viewModel,
+            playerManager = playerManager,
+            rotationManager = rotationManager
+        ).also { it.setup() }
+
+        binding.playerSection.btnPlayPauseControls.setOnClickListener { playerManager.togglePlayback() }
+        // No click listener on playerView: the hold/double-tap layer above it consumes the touch
+        // stream in every playback state, so a listener here would never fire. Playback toggling
+        // from the picture goes through holdStepLayer.onDoubleTap (single tap is silent by design).
+
+        // Subtitle sidecar export needs the SAF-aware storage helper, which the ViewModel does not
+        // construct itself.
+        viewModel.exportSidecarWriter = storageUtils
+        viewModel.editStatsStore = editStatsStore
+
+        setupHoldStep()
+
+        binding.navBar.btnHome.setOnClickListener { activity?.onBackPressedDispatcher?.onBackPressed() }
+        binding.navBar.btnExport.setOnClickListener { 
+            val state = viewModel.uiState.value as? VideoEditingUiState.Success
+            if (state != null) {
+                playerManager.pause()
+                exportOptionsController.show(state, rotationManager.currentRotation)
+            }
+        }
+        binding.navBar.btnSettings.setOnClickListener {
+            playerManager.pause()
+            val bottomSheet = SettingsBottomSheetDialogFragment()
+            bottomSheet.show(childFragmentManager, "SettingsBottomSheet")
+        }
+
+        binding.playerSection.btnSetInTimeline.setOnClickListener { setInPoint() }
+        binding.playerSection.btnSetOutTimeline.setOnClickListener { setOutPoint() }
+        binding.playerSection.btnUndo.setOnClickListener { viewModel.undo() }
+        binding.playerSection.btnRedo.setOnClickListener { viewModel.redo() }
+
+        binding.editingControls.btnSplit.setOnClickListener { splitCurrentSegment() }
+
+        // Both listeners sit on the ImageButton, not on the wrapping FrameLayout: the button owns
+        // the ripple, so a tap has visible feedback and cannot be swallowed by an intermediate
+        // container.
+        binding.editingControls.btnRotate.setOnClickListener { toggleOrientation() }
+
+        binding.editingControls.btnWaveform.setOnClickListener { toggleWaveform() }
+
+        // Cycles the same 1s/5s/10s tiers the hold gesture uses, so the two stay in lockstep.
+        binding.playerSection.btnHoldStepSize.setOnClickListener {
+            val next = playerManager.cycleHoldStepSize()
+            updateHoldStepSizeUI(next)
+        }
+        updateHoldStepSizeUI(playerManager.currentHoldStepSeconds)
+
+        binding.playerSection.btnPlaybackSpeed.setOnClickListener { playerManager.cyclePlaybackSpeed() }
+        binding.playerSection.btnPlaybackSpeed.setOnLongClickListener {
+            val isEnabled = playerManager.togglePitchCorrection()
+            val msgRes = if (isEnabled) R.string.pitch_correction_on else R.string.pitch_correction_off
+            Toast.makeText(requireContext(), msgRes, Toast.LENGTH_SHORT).show()
+            true
+        }
+        binding.navBar.btnLockSegment.setOnClickListener {
+            val state = viewModel.uiState.value as? VideoEditingUiState.Success ?: return@setOnClickListener
+            state.selectedSegmentId?.let { viewModel.toggleSegmentLock(it) }
+        }
+
+        binding.navBar.btnSnapshot.setOnClickListener { viewModel.extractSnapshot(playerManager.currentPosition) }
+
+        binding.navBar.btnSubtitle.setOnClickListener { showSubtitlePicker() }
+
+        binding.editingControls.btnDelete.setOnClickListener {
+            val state = viewModel.uiState.value
+            if (state is VideoEditingUiState.Success) {
+                state.selectedSegmentId?.let { viewModel.markSegmentDiscarded(it) }
+            }
+        }
+
+        binding.editingControls.btnSmartCut.setOnClickListener {
+            playerManager.pause()
+            smartCutController.show()
+        }
+
+        val handleResetAction = {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.reset_segments_confirm_title)
+                .setMessage(R.string.reset_segments_confirm_message)
+                .setPositiveButton(R.string.reset_segments) { _, _ ->
+                    viewModel.resetClipSegments()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+        binding.editingControls.btnReset.setOnClickListener { handleResetAction() }
+
+        binding.playerSection.btnPrevCut.setOnClickListener { playerManager.seekToCutPoint(-1) }
+        binding.playerSection.btnNextCut.setOnClickListener { playerManager.seekToCutPoint(1) }
+    }
+
+    /**
+     * Consumes the playhead saved by [VideoEditingActivity.toggleOrientation] and seeks the new
+     * player to it. The flag is cleared so a later unrelated recreation does not rewind the user.
+     */
+    private fun resumePlayheadAfterOrientation() {
+        val activity = activity as? VideoEditingActivity ?: return
+        val position = activity.intent.getLongExtra(VideoEditingActivity.EXTRA_RESUME_POSITION_MS, -1L)
+        if (position < 0L) return
+        activity.intent.removeExtra(VideoEditingActivity.EXTRA_RESUME_POSITION_MS)
+        pendingResumePositionMs = position
+    }
+
+    /**
+     * Switches the layout between portrait and landscape regardless of the system auto-rotate
+     * setting. The old rotate button only spun its own icon and never changed the picture; this
+     * replaces it with an actual layout flip.
+     */
+    private fun toggleOrientation() {
+        val host = activity as? VideoEditingActivity ?: return
+        playerManager.pause()
+        host.toggleOrientation(playerManager.currentPosition)
+    }
+
+    /**
+     * Subtitle picker: a plain list from the working directory, with "None" first and a check mark
+     * on the active choice. Matching by name is pre-selected, but the user can override it.
+     */
+    private fun showSubtitlePicker() {
+        val store = workingDirectoryStore ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val entries = store.listEntries()
+            val subtitles = entries.filter {
+                it.kind == com.tazztone.losslesscut.domain.model.WorkingDirectoryEntry.Kind.SUBTITLE
+            }
+            val state = viewModel.uiState.value as? VideoEditingUiState.Success
+            val currentName = state?.subtitleName
+
+            val labels = mutableListOf(getString(R.string.subtitle_none))
+            labels += subtitles.map { if (it.displayName == currentName) "✓ ${it.displayName}" else it.displayName }
+
+            val checked = subtitles.indexOfFirst { it.displayName == currentName } + 1
+
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.subtitle_pick)
+                .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                    dialog.dismiss()
+                    if (which == 0) {
+                        viewModel.setActiveSubtitle(null, emptyList())
+                    } else {
+                        val entry = subtitles[which - 1]
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val content = store.readTextFile(Uri.parse(entry.uri)).orEmpty()
+                            viewModel.setActiveSubtitle(entry, SrtCodec.parse(content))
+                        }
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun setupHoldStep() {
+        binding.playerSection.holdStepLayer.apply {
+            isSteppingEnabled = {
+                val state = viewModel.uiState.value
+                // Only when there is something to look at: a loaded video, paused, not audio-only.
+                state is VideoEditingUiState.Success &&
+                    !state.isAudioOnly &&
+                    !playerManager.isPlaying
+            }
+            onDoubleTap = { playerManager.togglePlayback() }
+            onStep = { deltaMs ->
+                if (playerManager.stepBy(deltaMs)) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+            }
+            // Seed the gesture from the shared tier so the button and the hold agree from the
+            // first touch, then mirror every slide back into PlayerManager.
+            initialStepSeconds = { playerManager.currentHoldStepSeconds }
+            onStepSizeChanged = { seconds ->
+                playerManager.setHoldStepSize(seconds)
+                updateHoldStepSizeUI(playerManager.currentHoldStepSeconds)
+            }
+        }
+        playerManager.setOnHoldStepSizeChanged { seconds ->
+            if (_binding != null) updateHoldStepSizeUI(seconds)
+        }
+    }
+
+    private fun setupCustomSeeker() {
+        seekerDelegate.setup()
+        binding.seekerContainer.customVideoSeeker.onSegmentLongPress = { event ->
+            segmentActionPopup.show(
+                anchorView = binding.seekerContainer.customVideoSeeker,
+                event = event,
+                onDelete = { viewModel.markSegmentDiscarded(event.segment.id) },
+                onSplit = { viewModel.splitSegmentAt(event.timeMs) },
+                onDismiss = { binding.seekerContainer.customVideoSeeker.splitPreviewTimeMs = null }
+            )
+        }
+    }
+
+    private fun observeViewModel() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.uiState.collect { state ->
+                when (state) {
+                    is VideoEditingUiState.Loading -> {
+                        binding.loadingScreen.root.visibility = View.VISIBLE
+                        binding.loadingScreen.composeLoadingView.setContent {
+                            LoadingOverlay(
+                                progress = state.progress,
+                                message = state.message?.asString(requireContext()),
+                                isVisible = true
+                            )
+                        }
+                    }
+                    is VideoEditingUiState.Success -> {
+                        binding.loadingScreen.root.visibility = View.GONE
+                        binding.loadingScreen.composeLoadingView.setContent {}
+                        handleSuccessState(state)
+                    }
+                    is VideoEditingUiState.Error -> {
+                        binding.loadingScreen.root.visibility = View.GONE
+                        binding.loadingScreen.composeLoadingView.setContent {}
+                        showErrorDialog(state.error.asString(requireContext()))
+                    }
+                    else -> {}
+                }
+            }
+        }
+        
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.uiEvents.collect { event ->
+                when (event) {
+                    is VideoEditingEvent.ShowToast -> {
+                        val msg = event.message.asString(requireContext())
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                    }
+                    is VideoEditingEvent.ExportComplete -> {
+                        if (event.success) {
+                            // Archive and delete must not run concurrently: both touch the same
+                            // source files, and racing them meant the delete could finish first,
+                            // leaving the archiver to create an empty target it could no longer
+                            // fill — the 0-byte leftovers. Run them in one coroutine, archive first.
+                            handlePostExportFileActions(event)
+                        }
+                        if (event.success && event.outputUris.isNotEmpty()) {
+                            val bottomSheet = com.tazztone.losslesscut.ui.compose.export.ExportSuccessBottomSheetDialogFragment.newInstance(
+                                outputUris = event.outputUris,
+                                isAudioOnly = event.isAudioOnly
+                            )
+                            bottomSheet.show(childFragmentManager, "ExportSuccessBottomSheet")
+                        }
+                    }
+
+                    is VideoEditingEvent.DismissHints -> binding.seekerContainer.customVideoSeeker.dismissHints()
+                    is VideoEditingEvent.SeekToPosition -> playerManager.seekTo(event.positionMs)
+                    else -> {}
+                }
+            }
+        }
+        
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.waveformData.collect { waveform -> binding.seekerContainer.customVideoSeeker.setWaveformData(waveform) }
+        }
+    }
+
+    /**
+     * Runs the post-export file work in a fixed order: archive first, then delete.
+     *
+     * These used to be two independent coroutines, so the delete could win the race and the
+     * archiver would then create a target it could no longer fill, leaving a 0-byte file behind.
+     * Doing them sequentially also means a failed archive blocks the delete, which is the safe
+     * direction: the user keeps the original when the copy did not happen.
+     */
+    private fun handlePostExportFileActions(event: VideoEditingEvent.ExportComplete) {
+        if (event.sourceUris.isEmpty()) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val sources = event.sourceUris.map { Uri.parse(it) }
+
+            val archiveConfigured = workingDirectoryStore.getArchiveTreeUri() != null &&
+                viewModel.archiveAfterExportDefault()
+            if (archiveConfigured) {
+                var archived = 0
+                for (uri in sources) {
+                    val fileName = storageUtils.getFileName(uri)
+                    if (workingDirectoryStore.archiveFile(uri, fileName)) archived++
+                }
+                if (archived > 0) {
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.archive_done, archived),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                if (archived < sources.size) {
+                    // Do not delete what was not safely copied.
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.archive_incomplete_skipping_delete),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+            }
+
+            if (!event.deleteOriginalAfterExport) return@launch
+            when (val result = storageUtils.deleteOriginalMedia(sources)) {
+                is MediaDeletionResult.Success -> {
+                    Toast.makeText(requireContext(), R.string.original_clip_deleted, Toast.LENGTH_SHORT).show()
+                    viewModel.onOriginalClipsDeleted(result.removedUris)
+                }
+                is MediaDeletionResult.RequiresPermissionPrompt -> {
+                    pendingDeleteMediaStoreUris = result.mediaStoreUris
+                    pendingDeleteDeferredUris = result.deferredDocumentUris
+                    deletePermissionLauncher.launch(
+                        IntentSenderRequest.Builder(result.intentSender).build()
+                    )
+                }
+                is MediaDeletionResult.Failed -> {
+                    if (result.removedUris.isNotEmpty()) {
+                        viewModel.onOriginalClipsDeleted(result.removedUris)
+                    }
+                    val msg = getString(R.string.failed_to_delete_original, result.exception.message ?: "")
+                    Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun handlePendingDeletePermission() {
+        val approved = pendingDeletePermissionApproved ?: return
+        pendingDeletePermissionApproved = null
+
+        val confirmedByPrompt = if (approved) pendingDeleteMediaStoreUris else emptyList()
+        val deferredUris = pendingDeleteDeferredUris
+        pendingDeleteMediaStoreUris = emptyList()
+        pendingDeleteDeferredUris = emptyList()
+
+        if (!approved) {
+            Toast.makeText(requireContext(), R.string.original_clip_retained, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val deferredResult = storageUtils.deleteOriginalMedia(deferredUris)) {
+                is MediaDeletionResult.Success -> {
+                    val confirmedUris = confirmedByPrompt + deferredResult.removedUris
+                    if (confirmedUris.isNotEmpty()) {
+                        viewModel.onOriginalClipsDeleted(confirmedUris)
+                    }
+                    Toast.makeText(requireContext(), R.string.original_clip_deleted, Toast.LENGTH_SHORT).show()
+                }
+                is MediaDeletionResult.RequiresPermissionPrompt -> {
+                    pendingDeleteMediaStoreUris = confirmedByPrompt + deferredResult.mediaStoreUris
+                    pendingDeleteDeferredUris = deferredResult.deferredDocumentUris
+                    pendingDeletePermissionApproved = null
+                    deletePermissionLauncher.launch(
+                        IntentSenderRequest.Builder(deferredResult.intentSender).build()
+                    )
+                }
+                is MediaDeletionResult.Failed -> {
+                    val confirmedUris = confirmedByPrompt + deferredResult.removedUris
+                    if (confirmedUris.isNotEmpty()) {
+                        viewModel.onOriginalClipsDeleted(confirmedUris)
+                    }
+                    val msg = getString(
+                        R.string.failed_to_delete_original,
+                        deferredResult.exception.message ?: ""
+                    )
+                    Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+
+    private fun handleSuccessState(state: VideoEditingUiState.Success) {
+        binding.loadingScreen.root.visibility = View.GONE
+        binding.loadingScreen.composeLoadingView.setContent {}
+        val selectedClip = state.clips.getOrNull(state.selectedClipIndex) ?: return
+
+        syncPlayerAndSeeker(state, selectedClip)
+        updateControlsAndBadgesUI(state)
+    }
+
+    private fun syncPlayerAndSeeker(state: VideoEditingUiState.Success, selectedClip: MediaClip) {
+        val newStateUris = state.clips.map { Uri.parse(it.uri) }
+        val currentUris = playerManager.player?.mediaItemCount?.let { count ->
+            (0 until count).map { i -> playerManager.player?.getMediaItemAt(i)?.localConfiguration?.uri }
+        } ?: emptyList<Uri?>()
+
+        if (currentUris != newStateUris) {
+            playerManager.setMediaItems(newStateUris.filterNotNull(), state.selectedClipIndex)
+        } else if (playerManager.currentMediaItemIndex != state.selectedClipIndex) {
+            playerManager.seekTo(state.selectedClipIndex, 0L)
+        }
+
+        if (lastLoadedClipId != selectedClip.id) {
+            binding.seekerContainer.customVideoSeeker.resetView()
+            lastLoadedClipId = selectedClip.id
+        }
+        binding.seekerContainer.customVideoSeeker.setVideoDuration(selectedClip.durationMs)
+        binding.seekerContainer.customVideoSeeker.setKeyframes(state.keyframes)
+        binding.seekerContainer.customVideoSeeker.setSegments(state.segments, state.selectedSegmentId)
+        binding.seekerContainer.customVideoSeeker.detectionPreviewRanges = state.detectionPreviewRanges
+        playlistDelegate.submitList(state)
+
+        if (state.isAudioOnly) {
+            binding.playerSection.playerView.visibility = View.GONE
+            binding.playerSection.audioPlaceholder.visibility = View.VISIBLE
+            binding.playerSection.tvAudioFileName.text = selectedClip.fileName
+        } else {
+            binding.playerSection.playerView.visibility = View.VISIBLE
+            binding.playerSection.audioPlaceholder.visibility = View.GONE
+        }
+
+        if (playerManager.currentPlaybackSpeed != state.playbackSpeed ||
+            playerManager.isPitchCorrectionEnabled != state.isPitchCorrectionEnabled) {
+            playerManager.updatePlaybackSpeed(state.playbackSpeed, state.isPitchCorrectionEnabled)
+        }
+        updatePlaybackSpeedUI(state.playbackSpeed)
+    }
+
+    private fun updateControlsAndBadgesUI(state: VideoEditingUiState.Success) {
+        binding.playerSection.btnUndo.isEnabled = state.canUndo
+        binding.playerSection.btnUndo.alpha = if (state.canUndo) 1.0f else 0.5f
+        binding.playerSection.btnRedo.isEnabled = state.canRedo
+        binding.playerSection.btnRedo.alpha = if (state.canRedo) 1.0f else 0.5f
+
+        binding.editingControls.btnReset.isEnabled = state.canResetSegments
+        binding.editingControls.btnReset.alpha = if (state.canResetSegments) 1.0f else 0.5f
+
+        val selectedSeg = state.segments.find { it.id == state.selectedSegmentId }
+        val deleteIcon = if (selectedSeg?.action == SegmentAction.DISCARD) {
+            R.drawable.ic_restore_24
+        } else {
+            R.drawable.ic_delete_24
+        }
+        binding.editingControls.btnDelete.setImageResource(deleteIcon)
+
+        // The lock toggle reflects the selected segment: enabled only when one is selected, and
+        // tooltip flips between lock/unlock so the button's effect is unambiguous.
+        binding.navBar.btnLockSegment.isEnabled = selectedSeg != null
+        binding.navBar.btnLockSegment.alpha = if (selectedSeg != null) 1.0f else 0.5f
+        val lockLabel = if (selectedSeg?.isLocked == true) R.string.unlock_segment else R.string.lock_segment
+        binding.navBar.btnLockSegment.contentDescription = getString(lockLabel)
+        TooltipCompat.setTooltipText(binding.navBar.btnLockSegment, getString(lockLabel))
+        binding.navBar.btnLockSegment.setColorFilter(
+            if (selectedSeg?.isLocked == true) {
+                ContextCompat.getColor(requireContext(), R.color.colorAccent)
+            } else {
+                ContextCompat.getColor(requireContext(), android.R.color.white)
+            }
+        )
+
+        // Waveform toggle: a plain on/off switch, not an audio-track picker. There is only ever one
+        // audio track here and playback is muted, so "which track" is a question nobody asks; what
+        // the user wants to control is whether the waveform is read and drawn at all. The tint and
+        // the ON badge carry the state, and it is the same persisted preference the settings row
+        // writes, so the two can never disagree. Nothing here may disable it: starting the read is
+        // exactly what the control exists for.
+        val waveformOn = viewModel.waveformEnabled.value
+        binding.editingControls.btnWaveform.setColorFilter(
+            ContextCompat.getColor(
+                requireContext(),
+                if (waveformOn) R.color.colorAccent else R.color.colorOnSurfaceMuted
+            )
+        )
+        val waveformLabel = if (waveformOn) R.string.waveform_hide else R.string.waveform_show
+        binding.editingControls.btnWaveform.contentDescription = getString(waveformLabel)
+        TooltipCompat.setTooltipText(binding.editingControls.btnWaveform, getString(waveformLabel))
+        binding.editingControls.badgeWaveform.visibility =
+            if (waveformOn) View.VISIBLE else View.GONE
+
+        updateHoldStepSizeUI(playerManager.currentHoldStepSeconds)
+    }
+
+    /**
+     * Flips the persisted waveform preference and, when turning it on, starts the extraction.
+     *
+     * Extraction is a one-shot full-file decode, so it is never re-run on every toggle: turning the
+     * switch back on reuses whatever AnalysisCache already holds.
+     */
+    private fun toggleWaveform() {
+        val enabled = viewModel.toggleWaveformEnabled()
+        val message = if (enabled) R.string.waveform_on else R.string.waveform_off
+        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        val state = viewModel.uiState.value as? VideoEditingUiState.Success ?: return
+        updateControlsAndBadgesUI(state)
+    }
+
+    private fun updateHoldStepSizeUI(seconds: Int) {
+        binding.playerSection.btnHoldStepSize.text = getString(R.string.hold_step_seconds, seconds)
+    }
+
+    private fun showAudioTrackPicker(
+        state: VideoEditingUiState.Success,
+        audioTracks: List<com.tazztone.losslesscut.domain.model.MediaTrack>
+    ) {
+        val items = audioTracks.mapIndexed { index, track ->
+            val codec = track.mimeType.substringAfter('/').uppercase()
+            val channels = when (track.channelCount) {
+                1 -> "Mono"
+                2 -> "Stereo"
+                6 -> "5.1"
+                else -> if (track.channelCount > 0) "${track.channelCount}ch" else ""
+            }
+            val sampleRateKhz = if (track.sampleRate > 0) "${track.sampleRate / 1000} kHz" else ""
+            val details = listOf(codec, channels, sampleRateKhz, track.title, track.language)
+                .filter { !it.isNullOrBlank() }
+                .joinToString(" • ")
+            "Track ${index + 1}: $details"
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.select_audio_track)
+            .setSingleChoiceItems(items.toTypedArray(), state.selectedAudioTrackIndex) { dialog, which ->
+                viewModel.setSelectedAudioTrack(which)
+                playerManager.selectAudioTrack(which)
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun setupBackPressed() {
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (smartCutController.isVisible()) {
+                    smartCutController.hide()
+                    return
+                }
+                if (!backPressDelegate.handleBackPress()) {
+                    isEnabled = false
+                    activity?.onBackPressedDispatcher?.onBackPressed()
+                }
+            }
+        })
+    }
+
+    private fun updateDurationDisplay(current: Long, total: Long) {
+        if (total <= 0) return
+        val currentStr = TimeUtils.formatDuration(current)
+        val totalStr = TimeUtils.formatDuration(total)
+        binding.playerSection.tvDuration.text = getString(R.string.duration_format, currentStr, totalStr)
+    }
+
+    private fun updatePlaybackIcons() {
+        val isPlaying = playerManager.isPlaying
+        val iconRes = if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24
+        binding.playerSection.btnPlayPauseControls.setImageResource(iconRes)
+    }
+
+    private fun updatePlaybackSpeedUI(speed: Float) {
+        val formatted = if (speed % 1f == 0f) "${speed.toInt()}x" else String.format(Locale.ROOT, "%.2gx", speed)
+        binding.playerSection.btnPlaybackSpeed.text = formatted
+    }
+
+    private fun splitCurrentSegment() {
+        val currentPos = playerManager.currentPosition
+        viewModel.splitSegmentAt(currentPos)
+    }
+
+    private fun setInPoint() {
+        val currentPos = playerManager.currentPosition
+        viewModel.setInPoint(currentPos)
+    }
+
+    private fun setOutPoint() {
+        val currentPos = playerManager.currentPosition
+        viewModel.setOutPoint(currentPos)
+    }
+
+    override fun onDestroyView() {
+        if (::segmentActionPopup.isInitialized) {
+            segmentActionPopup.dismiss()
+        }
+        super.onDestroyView()
+        _binding = null
+    }
+}

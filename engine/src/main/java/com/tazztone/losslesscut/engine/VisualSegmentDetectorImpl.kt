@@ -1,0 +1,439 @@
+package com.tazztone.losslesscut.engine
+
+import android.media.MediaMetadataRetriever
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.Build
+import android.util.Log
+import com.tazztone.losslesscut.domain.model.FrameAnalysis
+import com.tazztone.losslesscut.domain.model.VisualSampleMode
+import com.tazztone.losslesscut.domain.model.VisualStrategy
+import com.tazztone.losslesscut.domain.di.EngineDispatcher
+import com.tazztone.losslesscut.domain.usecase.IVisualSegmentDetector
+import com.tazztone.losslesscut.engine.muxing.MediaDataSource
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+class VisualSegmentDetectorImpl @Inject constructor(
+    private val dataSource: MediaDataSource,
+    @param:EngineDispatcher private val engineDispatcher: CoroutineDispatcher
+) : IVisualSegmentDetector {
+
+    private class DetectionContext(
+        val extractor: MediaExtractor,
+        val codec: MediaCodec,
+        val sampleIntervalFrames: Int,
+        val strategy: VisualStrategy,
+        val analyses: MutableList<FrameAnalysis> = mutableListOf()
+    ) {
+        var previousHash: Long? = null
+        var previousSmallY: ByteArray? = null
+
+        var lastProcessedUs: Long = -1L
+        var decodedFrameIndex: Int = 0
+        val info: MediaCodec.BufferInfo = MediaCodec.BufferInfo()
+
+        var sawInputEOS = false
+        var sawOutputEOS = false
+    }
+
+    override suspend fun analyze(
+        uri: String,
+        sampleIntervalFrames: Int,
+        strategy: VisualStrategy,
+        onProgress: (Int, Int) -> Unit,
+        sampleMode: VisualSampleMode,
+        sampleIntervalMs: Long
+    ): List<FrameAnalysis> = withContext(engineDispatcher) {
+        require(sampleIntervalFrames > 0) { "sampleIntervalFrames must be positive" }
+        if (sampleMode == VisualSampleMode.SEEK_SAMPLE) {
+            require(sampleIntervalMs > 0L) { "sampleIntervalMs must be positive in SEEK_SAMPLE mode" }
+        }
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        var context: DetectionContext? = null
+
+        try {
+            dataSource.setExtractorSource(extractor, uri)
+            val trackIndex = selectVideoTrack(extractor)
+            if (trackIndex == -1) {
+                Log.e(TAG, "No video track found")
+                return@withContext emptyList()
+            }
+
+            val format = extractor.getTrackFormat(trackIndex)
+            val durationUs = format.getLong(MediaFormat.KEY_DURATION)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: return@withContext emptyList()
+            val frameCount = readFrameCount(uri)
+
+            codec = MediaCodec.createDecoderByType(mime)
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            codec.configure(format, null, null, 0 /* flags */)
+            codec.start()
+
+            context = DetectionContext(extractor, codec, sampleIntervalFrames, strategy)
+
+            if (sampleMode == VisualSampleMode.SEEK_SAMPLE) {
+                // Sample count decides the cost here, so the ETA is derived from the clock interval
+                // rather than from the frame count.
+                val sampleCount = ((durationUs / 1000L) / sampleIntervalMs)
+                    .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+                detectLoopSeekSampled(context, sampleCount, sampleIntervalMs, durationUs, onProgress)
+            } else {
+                val estimatedTotal = frameCount?.let {
+                    val sampledFrames = it / context.sampleIntervalFrames +
+                        if (it % context.sampleIntervalFrames != 0L) 1 else 0
+                    sampledFrames.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+                } ?: run {
+                    val estimatedTotalFrames = durationUs / ESTIMATED_FRAME_DURATION_US
+                    (estimatedTotalFrames / context.sampleIntervalFrames).toInt().coerceAtLeast(1)
+                }
+                detectLoop(context, estimatedTotal, onProgress)
+            }
+
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: MediaCodec.CodecException) {
+            Log.e(TAG, "MediaCodec error during visual detection", e)
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Illegal state during visual detection", e)
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.e(TAG, "Unexpected error during visual detection", e)
+        } finally {
+            cleanup(codec, extractor)
+        }
+
+        context?.analyses ?: emptyList()
+    }
+
+    private fun readFrameCount(uri: String): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+
+        val retriever = MediaMetadataRetriever()
+        return try {
+            dataSource.setRetrieverSource(retriever, uri)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.w(TAG, "Video frame count metadata unavailable; using duration estimate", e)
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "Could not release metadata retriever", e)
+            }
+        }
+    }
+
+    private fun cleanup(codec: MediaCodec?, extractor: MediaExtractor) {
+        try { 
+            codec?.stop() 
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Illegal state when stopping codec during cleanup", e)
+        }
+        try { 
+            codec?.release() 
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Illegal state when releasing codec during cleanup", e)
+        }
+        try { 
+            extractor.release() 
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Illegal state when releasing extractor during cleanup", e)
+        }
+    }
+
+    private fun selectVideoTrack(extractor: MediaExtractor): Int {
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME)
+            if (mime?.startsWith("video/") == true) {
+                extractor.selectTrack(i)
+                return i
+            }
+        }
+        return -1
+    }
+
+    private suspend fun detectLoop(ctx: DetectionContext, estimatedTotal: Int, onProgress: (Int, Int) -> Unit) {
+        var processedCount = 0
+        var consecutiveEosTimeouts = 0
+
+        while (!ctx.sawOutputEOS) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+
+            if (!ctx.sawInputEOS) ctx.sawInputEOS = feedInput(ctx)
+
+            val outputBufferIndex = ctx.codec.dequeueOutputBuffer(ctx.info, TIMEOUT_US)
+            when {
+                outputBufferIndex >= 0 -> {
+                    consecutiveEosTimeouts = 0
+                    if (processOutputBufferResult(ctx, outputBufferIndex)) {
+                        processedCount++
+                        // ponytail: dynamic lower-bound total avoids a second full decode;
+                        // exact totals require pre-scanning the stream.
+                        onProgress(processedCount, maxOf(estimatedTotal, processedCount))
+                    }
+                }
+                outputBufferIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    consecutiveEosTimeouts++
+                    if (shouldTerminateOnEosTimeout(ctx, consecutiveEosTimeouts)) break
+                }
+            }
+        }
+    }
+
+    /**
+     * Seek-sampled detection loop: jump the extractor to the next sample point and decode only the
+     * frame it lands on.
+     *
+     * Two things matter for correctness here:
+     *  1. [MediaCodec.flush] after every seek. Reusing a decoder across a discontinuity without
+     *     flushing surfaces frames from the previous GOP, which corrupts the analysis.
+     *  2. Record the frame's real presentation timestamp, not the requested time. `SEEK_TO_PREVIOUS_SYNC`
+     *     lands on the preceding keyframe, so the requested time can be a GOP earlier than what is
+     *     actually decoded; using the request would shift every detected boundary.
+     */
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    private suspend fun detectLoopSeekSampled(
+        ctx: DetectionContext,
+        estimatedTotal: Int,
+        intervalMs: Long,
+        durationUs: Long,
+        onProgress: (Int, Int) -> Unit
+    ) {
+        val intervalUs = intervalMs * MS_TO_US
+        val endUs = durationUs.coerceAtLeast(0L)
+        var processed = 0
+        var lastProcessedUs = -1L
+
+        // Sampling by clock interval alone does not work: SEEK_TO_PREVIOUS_SYNC lands on the
+        // keyframe at or before the request, so any interval shorter than the GOP makes several
+        // requests resolve to the same frame. The analysis then sees a run of identical pictures,
+        // finds no change, and reports zero or one segment no matter how many samples ran.
+        // Snapping the requests to the actual keyframe table guarantees each sample is a distinct
+        // position that the decoder can reach without scanning forward.
+        val keyframeTimesUs = readSyncSampleTimesUs(ctx.extractor, ctx, intervalUs, endUs)
+
+        if (keyframeTimesUs.isEmpty()) {
+            // No sync table available (damaged stream): fall back to the clock sweep.
+            var requestedUs = 0L
+            while (requestedUs < endUs) {
+                kotlin.coroutines.coroutineContext.ensureActive()
+                ctx.extractor.seekTo(requestedUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                ctx.codec.flush()
+                ctx.sawInputEOS = false
+                ctx.sawOutputEOS = false
+                if (!decodeOneSampledFrame(ctx)) {
+                    requestedUs += intervalUs
+                    continue
+                }
+                if (ctx.lastProcessedUs != lastProcessedUs && ctx.lastProcessedUs >= 0L) {
+                    lastProcessedUs = ctx.lastProcessedUs
+                    processed++
+                    onProgress(processed, maxOf(estimatedTotal, processed))
+                }
+                requestedUs += intervalUs
+            }
+            return
+        }
+
+        for (requestedUs in keyframeTimesUs) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+
+            ctx.extractor.seekTo(requestedUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            // A flush drops every pending buffer so the decoder starts clean at the new position.
+            ctx.codec.flush()
+            ctx.sawInputEOS = false
+            ctx.sawOutputEOS = false
+
+            if (!decodeOneSampledFrame(ctx)) continue
+
+            if (ctx.lastProcessedUs != lastProcessedUs && ctx.lastProcessedUs >= 0L) {
+                lastProcessedUs = ctx.lastProcessedUs
+                processed++
+                onProgress(processed, maxOf(estimatedTotal, processed))
+            }
+        }
+    }
+
+    /**
+     * Returns distinct sample positions aligned to the stream's keyframe table.
+     *
+     * Walks the sample table once (metadata only, no decoding) and keeps every keyframe that is at
+     * least [minGapUs] past the previously kept one. That both bounds the sample count and
+     * guarantees the positions differ, which is what makes scene-change detection meaningful.
+     */
+    private suspend fun readSyncSampleTimesUs(
+        extractor: MediaExtractor,
+        ctx: DetectionContext,
+        minGapUs: Long,
+        endUs: Long
+    ): List<Long> {
+        val positions = mutableListOf<Long>()
+        val gap = minGapUs.coerceAtLeast(1L)
+        var lastKept = Long.MIN_VALUE
+        try {
+            extractor.seekTo(0L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            while (true) {
+                kotlin.coroutines.coroutineContext.ensureActive()
+                val sampleTime = extractor.sampleTime
+                if (sampleTime < 0L || sampleTime >= endUs) break
+                val isSync = (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                if (isSync && (lastKept == Long.MIN_VALUE || sampleTime - lastKept >= gap)) {
+                    positions += sampleTime
+                    lastKept = sampleTime
+                }
+                if (!extractor.advance()) break
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the sync sample table; falling back to interval sampling", e)
+            return emptyList()
+        }
+        return positions
+    }
+
+    /**
+     * Decodes up to one frame at the extractor's current position.
+     *
+     * Returns true when a frame was analysed. A short poll budget is used per sample because a
+     * seek to a keyframe should produce output almost immediately; waiting indefinitely would hang
+     * the loop on a damaged stream.
+     */
+    private suspend fun decodeOneSampledFrame(ctx: DetectionContext): Boolean {
+        var attempts = 0
+        while (attempts++ < SEEK_SAMPLE_POLL_ATTEMPTS) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            if (!ctx.sawInputEOS) {
+                ctx.sawInputEOS = feedInput(ctx)
+            }
+            val index = ctx.codec.dequeueOutputBuffer(ctx.info, TIMEOUT_US)
+            if (index >= 0) {
+                if (ctx.info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                    ctx.codec.releaseOutputBuffer(index, false)
+                    ctx.sawOutputEOS = true
+                    return false
+                }
+                if (ctx.info.size > 0) {
+                    processOutputBuffer(ctx, index)
+                    ctx.lastProcessedUs = ctx.info.presentationTimeUs
+                    ctx.codec.releaseOutputBuffer(index, false)
+                    return true
+                }
+                ctx.codec.releaseOutputBuffer(index, false)
+            } else if (ctx.sawInputEOS && ctx.info.size == 0) {
+                // Decoder drained with no output: nothing to sample at this position.
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun shouldTerminateOnEosTimeout(ctx: DetectionContext, timeouts: Int): Boolean {
+        if (ctx.sawInputEOS && timeouts >= MAX_EOS_TIMEOUTS) {
+            Log.w(TAG, "Decoder did not signal EOS after input EOS; force terminating detect loop.")
+            return true
+        }
+        return false
+    }
+
+
+    private fun processOutputBufferResult(ctx: DetectionContext, index: Int): Boolean {
+        var didProcess = false
+        if (ctx.info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+            ctx.sawOutputEOS = true
+        }
+
+        if (ctx.info.size > 0) {
+            ctx.decodedFrameIndex++
+            if ((ctx.decodedFrameIndex - 1) % ctx.sampleIntervalFrames == 0) {
+                processOutputBuffer(ctx, index)
+                ctx.lastProcessedUs = ctx.info.presentationTimeUs
+                didProcess = true
+            }
+        }
+        ctx.codec.releaseOutputBuffer(index, false)
+        return didProcess
+    }
+
+    private fun feedInput(ctx: DetectionContext): Boolean {
+        val inputBufferIndex = ctx.codec.dequeueInputBuffer(TIMEOUT_US)
+        if (inputBufferIndex >= 0) {
+            val inputBuffer = ctx.codec.getInputBuffer(inputBufferIndex) ?: return false
+            val sampleSize = ctx.extractor.readSampleData(inputBuffer, 0)
+            if (sampleSize < 0) {
+                ctx.codec.queueInputBuffer(inputBufferIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                return true
+            }
+            ctx.codec.queueInputBuffer(inputBufferIndex, 0, sampleSize, ctx.extractor.sampleTime, 0)
+            ctx.extractor.advance()
+        }
+        return false
+    }
+
+    private fun processOutputBuffer(ctx: DetectionContext, index: Int) {
+        val outputBuffer = ctx.codec.getOutputBuffer(index)
+        val outputFormat = ctx.codec.getOutputFormat(index)
+
+        if (outputBuffer != null) {
+            // 1. Downscale to 32x32 once for Luma, pHash, and SAD Freeze Diff
+            val smallY = VisualAlgorithms.downscaleY(
+                outputBuffer, outputFormat, ctx.info, DOWNSCALE_SIZE, DOWNSCALE_SIZE
+            ).data
+
+            val meanLuma = VisualAlgorithms.calculateMeanLuma(smallY)
+            val blurVariance = VisualAlgorithms.calculateBlurVariance(outputBuffer, outputFormat, ctx.info)
+            val currentHash = VisualAlgorithms.calculatePHash(smallY)
+
+            val sceneDistance = if (ctx.previousHash != null) {
+                java.lang.Long.bitCount(currentHash xor ctx.previousHash!!)
+            } else null
+
+            val freezeDiff = if (ctx.previousSmallY != null) {
+                val rawSad = VisualAlgorithms.calculateSAD(smallY, ctx.previousSmallY!!)
+                val currentUs = ctx.info.presentationTimeUs
+                val actualIntervalMs = if (ctx.lastProcessedUs > 0) {
+                    (currentUs - ctx.lastProcessedUs) / US_PER_MS
+                } else DEFAULT_FRAME_DURATION_MS
+                if (actualIntervalMs > 0) (rawSad * MS_PER_SEC / actualIntervalMs) else rawSad
+            } else null
+
+            ctx.analyses.add(FrameAnalysis(
+                timeMs = ctx.info.presentationTimeUs / US_PER_MS,
+                meanLuma = meanLuma,
+                blurVariance = blurVariance,
+                sceneDistance = sceneDistance,
+                freezeDiff = freezeDiff
+            ))
+
+            ctx.previousHash = currentHash
+            ctx.previousSmallY = smallY
+        }
+    }
+
+    companion object {
+        private const val TAG = "VisualSegmentDetector"
+        private const val TIMEOUT_US = 10000L
+        private const val MAX_EOS_TIMEOUTS = 50
+        private const val ESTIMATED_FRAME_DURATION_US = 33333L
+        private const val MS_TO_US = 1000L
+
+        /**
+         * Poll budget per seek-sampled position. A seek to a sync frame normally emits within a few
+         * polls; the cap only guards against a damaged stream stalling the whole scan.
+         */
+        private const val SEEK_SAMPLE_POLL_ATTEMPTS = 200
+        private const val DEFAULT_FRAME_DURATION_MS = 33L
+        private const val US_PER_MS = 1000L
+        private const val MS_PER_SEC = 1000.0
+        private const val DOWNSCALE_SIZE = 32
+    }
+}

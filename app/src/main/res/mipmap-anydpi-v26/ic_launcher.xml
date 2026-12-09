@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive launcher icon (API 26+).
+
+  This is the "rounded corner" part of the requirement, and it is structural: on Android 8+ the
+  launcher draws its own mask — circle, squircle, rounded square — but only for icons declared as
+  adaptive. A plain square PNG is drawn as a square, which is what this project shipped before.
+
+  Layers:
+    background — bleeds to all 108dp edges; the launcher mask crops it.
+    foreground — artwork inside the inner ~66% safe zone, so no mask shape clips the subject.
+    monochrome — API 33+ themed icon; the system tints it, so it must be a single-colour silhouette.
+
+  The artwork is still the upstream placeholder. Replacing it with the real logo means swapping
+  `ic_launcher_foreground` (and `ic_launcher_monochrome`); this structure does not change.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>

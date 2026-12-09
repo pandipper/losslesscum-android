@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/playerSection"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:use_controller="false" />
+
+    <!--
+      Hold-to-step layer. Sits above the video but below the centre play button, so the middle
+      circle keeps toggling playback while the left/right halves are free for stepping.
+    -->
+    <com.tazztone.losslesscut.ui.player.HoldStepGestureView
+        android:id="@+id/holdStepLayer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+
+    <TextView
+        android:id="@+id/tvDuration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="8dp"
+        android:padding="8dp"
+        android:text="@string/default_time_stamp"
+        android:textColor="#D0D0D0"
+        android:textSize="14sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:shadowColor="#CC000000"
+        android:shadowDx="0"
+        android:shadowDy="0"
+        android:shadowRadius="2"
+        android:gravity="start" />
+
+    <LinearLayout
+        android:id="@+id/audioPlaceholder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:visibility="gone">
+        <ImageView
+            android:layout_width="120dp"
+            android:layout_height="120dp"
+            android:src="@drawable/ic_audio_24"
+            app:tint="@android:color/white"/>
+        <TextView
+            android:id="@+id/tvAudioFileName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="@android:color/white"
+            android:textSize="18sp"
+            tools:text="audio_file.m4a"/>
+    </LinearLayout>
+
+    <!--
+      Nine equally weighted cells across the full width: 切入 / 上一剪点 / 撤销 / 1s / 暂停 /
+      1X / 重做 / 下一剪点 / 切出. On a 360dp-wide phone each cell is 40dp, which is why the icons
+      are 40dp and the text labels that used to sit under the old eight buttons are gone.
+    -->
+    <LinearLayout
+        android:id="@+id/nudgeControlsContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_gravity="bottom"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:animateLayoutChanges="true">
+
+        <ImageButton
+            android:id="@+id/btnSetInTimeline"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_trim_left_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/set_in_point"
+            android:tooltipText="@string/set_in_point"
+            app:tint="@android:color/white"/>
+
+        <ImageButton
+            android:id="@+id/btnPrevCut"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_cut_point_prev_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/prev_cut_point"
+            android:tooltipText="@string/prev_cut_point"
+            app:tint="@android:color/white"/>
+
+        <ImageButton
+            android:id="@+id/btnUndo"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_undo_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/undo"
+            android:tooltipText="@string/undo"
+            app:tint="@android:color/white"/>
+
+        <!--
+          Step-size button: cycles 1s -> 5s -> 10s and shares its tier with the hold-to-step
+          gesture, so whichever way the user picks a size, the other one follows.
+        -->
+        <Button
+            android:id="@+id/btnHoldStepSize"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textAllCaps="false"
+            android:contentDescription="@string/hold_step_size"
+            android:tooltipText="@string/hold_step_size"
+            tools:text="1s"
+            tools:ignore="HardcodedText" />
+
+        <ImageButton
+            android:id="@+id/btnPlayPauseControls"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_play_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/play_pause"
+            android:tooltipText="@string/play_pause"
+            app:tint="@android:color/white"/>
+
+        <Button
+            android:id="@+id/btnPlaybackSpeed"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="@string/playback_speed_placeholder"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textAllCaps="false"
+            tools:ignore="HardcodedText" />
+
+        <ImageButton
+            android:id="@+id/btnRedo"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_redo_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/redo"
+            android:tooltipText="@string/redo"
+            app:tint="@android:color/white"/>
+
+        <ImageButton
+            android:id="@+id/btnNextCut"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_cut_point_next_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/next_cut_point"
+            android:tooltipText="@string/next_cut_point"
+            app:tint="@android:color/white"/>
+
+        <ImageButton
+            android:id="@+id/btnSetOutTimeline"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:src="@drawable/ic_trim_right_24"
+            android:background="@drawable/glow_button_bg"
+            android:contentDescription="@string/set_out_point"
+            android:tooltipText="@string/set_out_point"
+            app:tint="@android:color/white"/>
+    </LinearLayout>
+</FrameLayout>

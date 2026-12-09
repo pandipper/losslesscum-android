@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Closed padlock. Used both on the toolbar lock toggle and, at a smaller size, as the
+     on-timeline indicator for a pinned segment. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,2c-3.31,0 -6,2.69 -6,6v2.2h2.4v-2.2c0,-1.99 1.61,-3.6 3.6,-3.6s3.6,1.61 3.6,3.6v2.2h2.4v-2.2c0,-3.31 -2.69,-6 -6,-6z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M5.2,10.8h13.6c0.44,0 0.8,0.36 0.8,0.8v9.6c0,0.44 -0.36,0.8 -0.8,0.8h-13.6c-0.44,0 -0.8,-0.36 -0.8,-0.8v-9.6c0,-0.44 0.36,-0.8 0.8,-0.8zM12,14.2c-1.1,0 -2,0.9 -2,2s0.9,2 2,2s2,-0.9 2,-2s-0.9,-2 -2,-2z" />
+</vector>

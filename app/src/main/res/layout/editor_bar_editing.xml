@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/editingControls"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp"
+    android:animateLayoutChanges="true">
+
+    <!--
+      Six editing tools, one row, icon only.
+      Order: rotate, waveform, split, smart cut, discard, reset.
+
+      The rotate and waveform entries need a FrameLayout parent (rotation badge / on-off badge),
+      but the click is owned by the ImageButton itself — the same shape as btnSplit and btnDelete,
+      which are the entries that visibly react to a tap. Putting the listener on a non-rippling
+      container was why these two felt dead: no ripple, and for the waveform entry the container was
+      additionally disabled whenever the clip had no audio track.
+    -->
+    <FrameLayout
+        android:id="@+id/btnRotateContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center">
+
+        <ImageButton
+            android:id="@+id/btnRotate"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_orientation_24"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/rotate_layout"
+            android:tooltipText="@string/rotate_layout"
+            app:tint="?attr/colorOnSurface"/>
+
+        <TextView
+            android:id="@+id/tvRotateEmoji"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:text="👤"
+            android:textSize="22sp"
+            android:visibility="gone"
+            android:clickable="false"
+            android:focusable="false"/>
+
+        <TextView
+            android:id="@+id/badgeRotate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:background="?attr/colorSecondaryContainer"
+            android:textColor="?attr/colorOnSecondaryContainer"
+            android:textSize="9sp"
+            android:padding="1dp"
+            android:visibility="gone"
+            android:text="90°"
+            android:clickable="false"
+            android:focusable="false"/>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/containerWaveform"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center">
+
+        <ImageButton
+            android:id="@+id/btnWaveform"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_audio_24"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/waveform_toggle"
+            android:tooltipText="@string/waveform_toggle"
+            app:tint="?attr/colorOnSurface"/>
+
+        <TextView
+            android:id="@+id/badgeWaveform"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:background="?attr/colorSecondaryContainer"
+            android:textColor="?attr/colorOnSecondaryContainer"
+            android:textSize="9sp"
+            android:padding="1dp"
+            android:visibility="gone"
+            android:text="ON"
+            android:clickable="false"
+            android:focusable="false"/>
+    </FrameLayout>
+
+    <ImageButton
+        android:id="@+id/btnSplit"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_split_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/split"
+        android:tooltipText="@string/split"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnSmartCut"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_smart_cut_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/smart_cut"
+        android:tooltipText="@string/smart_cut"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnDelete"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_delete_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/discard_segment"
+        android:tooltipText="@string/discard_segment"
+        app:tint="?attr/colorOnSurface"/>
+
+    <ImageButton
+        android:id="@+id/btnReset"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:src="@drawable/ic_restore_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/reset_segments"
+        android:tooltipText="@string/reset_segments"
+        app:tint="?attr/colorOnSurface"/>
+</LinearLayout>

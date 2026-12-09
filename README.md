@@ -12,7 +12,7 @@ codecs (**H.264, H.265, AAC**) at the container level, it keeps original quality
 maximum speed without re-encoding.
 
 <p align="center">
-  <img src="docs/images/ic_banner.webp" width="400" alt="LosslessCum Banner">
+  <img src="docs/images/LosslessCum.png" width="220" alt="LosslessCum Logo">
 </p>
 
 > **Installing over an older build?** Since r6 the application id is `com.pandipper.losslesscut`

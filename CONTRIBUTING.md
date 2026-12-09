@@ -15,8 +15,8 @@ Thank you for your interest in contributing! This guide outlines local environme
 ### Building & Running
 ```bash
 # Clone the repository
-git clone https://github.com/tazztone/lossless-video-cut.git
-cd lossless-video-cut
+git clone https://github.com/pandipper/losslesscum-android.git
+cd losslesscum-android
 
 # Build debug APK
 ./gradlew assembleDebug

@@ -1049,7 +1049,7 @@ fun AboutSystemContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
-                onClick = { onOpenUrl("https://github.com/pandipper/losslesscut-android") },
+                onClick = { onOpenUrl("https://github.com/pandipper/losslesscum-android") },
                 modifier = Modifier.weight(1f)
             ) {
                 Text(

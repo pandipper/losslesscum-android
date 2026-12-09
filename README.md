@@ -15,9 +15,6 @@ maximum speed without re-encoding.
   <img src="docs/images/LosslessCum.png" width="220" alt="LosslessCum Logo">
 </p>
 
-> **Installing over an older build?** Since r6 the application id is `com.pandipper.losslesscut`
-> (formerly `com.tazztone.losslesscut`). Android treats these as different apps, so uninstall the
-> old version first. Saved sessions, preferences and folder grants do not carry over.
 
 ## ✨ What this fork adds
 

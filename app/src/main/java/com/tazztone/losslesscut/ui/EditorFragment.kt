@@ -70,6 +70,9 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
     @Inject
     lateinit var editStatsStore: com.tazztone.losslesscut.data.EditStatsStore
 
+    @Inject
+    lateinit var exportDiagnostics: com.tazztone.losslesscut.data.ExportDiagnostics
+
     private var pendingDeleteMediaStoreUris: List<Uri> = emptyList()
     private var pendingDeleteDeferredUris: List<Uri> = emptyList()
     private var pendingDeletePermissionApproved: Boolean? = null
@@ -255,6 +258,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         // construct itself.
         viewModel.exportSidecarWriter = storageUtils
         viewModel.editStatsStore = editStatsStore
+        viewModel.exportDiagnostics = exportDiagnostics
 
         setupHoldStep()
 

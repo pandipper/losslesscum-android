@@ -11,6 +11,7 @@ import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import com.google.android.material.color.DynamicColors
+import com.tazztone.losslesscut.BuildConfig
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
@@ -19,6 +20,9 @@ class LosslessCutApplication : Application() {
         super.onCreate()
         DynamicColors.applyToActivitiesIfAvailable(this)
         applyPersistedLanguage()
+        // Export failure reports live in :core:data, which cannot read :app's BuildConfig without
+        // inverting the module graph. Seed the values here so the report shows the real version.
+        BuildConfigVersion.provide(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
     }
 
     /**

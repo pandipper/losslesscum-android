@@ -9,6 +9,9 @@ plugins {
 }
 
 android {
+    // namespace stays com.tazztone.losslesscut: it is the Kotlin/Java package of every source
+    // file, and renaming it would churn all ~150 files (plus imports, Konsist package rules and
+    // the detekt baseline) for zero user-visible benefit.
     namespace = "com.tazztone.losslesscut"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
@@ -38,7 +41,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.tazztone.losslesscut"
+        // applicationId is the identity Android shows in App info and uses for install, data and
+        // permissions. It is deliberately decoupled from `namespace` above so this fork is its own
+        // app rather than a build that collides with upstream tazztone's package. Changing it means
+        // existing installs are a different app: sessions, preferences and folder grants do not
+        // carry over, so the old build must be uninstalled.
+        applicationId = "com.pandipper.losslesscut"
         minSdk = 29
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = project.findProperty("versionCode")?.toString()?.toInt() ?: 1

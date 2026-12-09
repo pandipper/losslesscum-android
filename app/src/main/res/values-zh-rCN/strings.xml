@@ -90,6 +90,7 @@
     <string name="error_segment_failed">第 %1$d 段失败：%2$s</string>
     <string name="error_cannot_delete_last">无法删除最后一个片段</string>
     <string name="error_export_failed">导出失败：%1$s</string>
+    <string name="export_diagnostics_saved">错误报告已存到工作目录的 diagnostics/ 文件夹</string>
     <string name="export_partial_success">已导出 %1$d 个，失败：%2$s</string>
     <string name="export_success">已导出 %1$d 个到 Movies/LosslessCut</string>
     <string name="export_success_custom_folder">已导出 %1$d 个到 %2$s</string>
@@ -192,7 +193,7 @@
     <string name="jpg_quality">JPEG 质量</string>
     <string name="undo_limit">撤销步数</string>
     <string name="theme_accent_color">主题强调色</string>
-    <string name="default_export_path">默认（导出到 Movies/LosslessCut，截图到 Pictures/LosslessCut）</string>
+    <string name="default_export_path">默认（Movies/LosslessCut）</string>
     <string name="change">更改</string>
     <string name="reset">重置</string>
     <string name="smart_cut">智能剪切</string>
@@ -355,8 +356,7 @@
     <string name="subtitle_none">无</string>
     <string name="subtitle_export_done">字幕已保存：%1$s</string>
     <string name="archive_folder">归档目录</string>
-    <string name="archive_folder_desc">导出成功后原文件移动到此处。</string>
-    <string name="archive_choose">选择归档目录</string>
+    <string name="archive_folder_desc">删除原文件前先复制到此目录。</string>
     <string name="archive_not_set">未设置</string>
     <string name="managed_folders_ready">已在工作目录创建 %1$s 和 %2$s</string>
     <string name="managed_folders_partial">导出/归档子目录有一个创建失败，请到设置里手动选择。</string>

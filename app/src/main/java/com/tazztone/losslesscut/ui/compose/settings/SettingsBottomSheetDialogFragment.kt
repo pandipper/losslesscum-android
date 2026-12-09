@@ -82,7 +82,7 @@ class SettingsBottomSheetDialogFragment : BaseComposeBottomSheetDialogFragment()
                 SettingsScreen(
                     uiState = uiState,
                     onChangePath = { selectFolderLauncher.launch(null) },
-                    onResetPath = { viewModel.setCustomOutputUri(null) },
+                    onResetPath = { viewModel.resetOutputFolder() },
                     onLanguageChanged = { langCode ->
                         viewModel.setLanguage(langCode)
                         val locales = if (langCode == "system") {
@@ -107,6 +107,7 @@ class SettingsBottomSheetDialogFragment : BaseComposeBottomSheetDialogFragment()
                     onCacheRetentionChanged = viewModel::setCacheRetentionDays,
                     onClearCache = viewModel::clearCache,
                     onPickArchiveFolder = { selectArchiveLauncher.launch(null) },
+                    onResetArchiveFolder = viewModel::resetArchiveFolder,
                     onClose = { dismiss() },
                     onOpenUrl = { url ->
                         runCatching {

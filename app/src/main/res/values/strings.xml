@@ -91,6 +91,7 @@
     <string name="error_segment_failed">Segment %1$d failed: %2$s</string>
     <string name="error_cannot_delete_last">Cannot delete the last remaining clip</string>
     <string name="error_export_failed">Export failed: %1$s</string>
+    <string name="export_diagnostics_saved">Error report saved to diagnostics/ in your working folder</string>
     <string name="export_partial_success">Exported %1$d clips. Errors: %2$s</string>
     <string name="export_success">Successfully exported %1$d clip(s) to Movies/LosslessCut</string>
     <string name="export_success_custom_folder">Successfully exported %1$d clip(s) to %2$s</string>
@@ -193,7 +194,7 @@
     <string name="jpg_quality">JPG Quality</string>
     <string name="undo_limit">Undo Limit</string>
     <string name="theme_accent_color">Theme Accent Color</string>
-    <string name="default_export_path">Default (Movies/LosslessCut, snapshots in Pictures/LosslessCut)</string>
+    <string name="default_export_path">Default (Movies/LosslessCut)</string>
     <string name="change">Change</string>
     <string name="reset">Reset</string>
     <string name="smart_cut">Smart Cut</string>
@@ -356,8 +357,7 @@
     <string name="subtitle_none">None</string>
     <string name="subtitle_export_done">Subtitle saved: %1$s</string>
     <string name="archive_folder">Archive folder</string>
-    <string name="archive_folder_desc">Originals are moved here after a successful export.</string>
-    <string name="archive_choose">Choose archive folder</string>
+    <string name="archive_folder_desc">Originals are copied here before they are deleted.</string>
     <string name="archive_not_set">Not set</string>
     <string name="managed_folders_ready">Created %1$s and %2$s in the working folder</string>
     <string name="managed_folders_partial">One of the output/archive folders could not be created. Set it manually in Settings.</string>

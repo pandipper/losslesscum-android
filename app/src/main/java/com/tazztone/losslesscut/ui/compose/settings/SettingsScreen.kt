@@ -99,6 +99,7 @@ fun SettingsScreen(
     onCacheRetentionChanged: (Int) -> Unit = {},
     onClearCache: () -> Unit = {},
     onPickArchiveFolder: () -> Unit = {},
+    onResetArchiveFolder: () -> Unit = {},
     onClose: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onScrollChanged: (Int) -> Unit = {}
@@ -199,7 +200,8 @@ fun SettingsScreen(
 
                 ArchiveFolderSetting(
                     archiveFolderName = uiState.archiveFolderName,
-                    onPickFolder = onPickArchiveFolder
+                    onPickFolder = onPickArchiveFolder,
+                    onResetFolder = onResetArchiveFolder
                 )
 
                 SettingsDivider()
@@ -637,7 +639,8 @@ fun ExportFolderSetting(
 @Composable
 fun ArchiveFolderSetting(
     archiveFolderName: String?,
-    onPickFolder: () -> Unit
+    onPickFolder: () -> Unit,
+    onResetFolder: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -666,7 +669,18 @@ fun ArchiveFolderSetting(
                 overflow = TextOverflow.Ellipsis
             )
             TextButton(onClick = onPickFolder) {
-                Text(stringResource(R.string.archive_choose))
+                Text(stringResource(R.string.change))
+            }
+            // Same reset affordance as the export folder above: a folder that was set once could
+            // not be cleared, so the archive stayed pinned to a stale path forever.
+            if (!archiveFolderName.isNullOrBlank()) {
+                IconButton(onClick = onResetFolder) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_restore_24),
+                        contentDescription = stringResource(R.string.reset),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

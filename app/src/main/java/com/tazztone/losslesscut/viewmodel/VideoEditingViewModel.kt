@@ -54,6 +54,14 @@ class VideoEditingViewModel @Inject constructor(
     /** Statistics sink, injected by the host so this ViewModel stays storage-agnostic. */
     var editStatsStore: com.tazztone.losslesscut.data.EditStatsStore? = null
 
+    /**
+     * Failure-report writer, injected by the host.
+     *
+     * Optional for the same reason as the two above: unit tests construct this ViewModel without a
+     * Context, and a missing diagnostics sink must never turn a failed export into a crash.
+     */
+    var exportDiagnostics: com.tazztone.losslesscut.data.ExportDiagnostics? = null
+
     /** When the current editing session began, for the "time spent editing" statistic. */
     private var sessionOpenedAtMs: Long = System.currentTimeMillis()
 
@@ -1177,11 +1185,19 @@ class VideoEditingViewModel @Inject constructor(
                             // The full chain goes to logcat; the toast gets the headline only, or a
                             // five-line cause trace would be unreadable on a phone.
                             Log.e(TAG, "Export failed:\n${result.error}")
+                            val reportWritten = writeExportDiagnostics(result, settings, clips.getOrNull(clipIndex))
                             _uiEvents.send(
                                 VideoEditingEvent.ShowToast(
                                     UiText.StringResource(R.string.error_export_failed, result.headline)
                                 )
                             )
+                            if (reportWritten) {
+                                _uiEvents.send(
+                                    VideoEditingEvent.ShowToast(
+                                        UiText.StringResource(R.string.export_diagnostics_saved)
+                                    )
+                                )
+                            }
                             _uiEvents.send(VideoEditingEvent.ExportComplete(false))
                             stateMutex.withLock { updateStateInternal() }
                         }
@@ -1204,6 +1220,56 @@ class VideoEditingViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Writes the failure report into the granted working directory, so the user can find it in
+     * their file manager without adb.
+     *
+     * Best-effort by design: this runs on a path that has already failed, and a reporting problem
+     * must never mask or replace the export error the user is about to see. Returns true only when
+     * the file was actually written, so the UI does not promise a report that is not there.
+     */
+    private suspend fun writeExportDiagnostics(
+        result: ExportUseCase.Result.Failure,
+        settings: ExportSettings,
+        clip: MediaClip?
+    ): Boolean {
+        val writer = exportDiagnostics ?: return false
+        return runCatching {
+            writer.writeReport(
+                failure = result.error,
+                settings = com.tazztone.losslesscut.data.ExportDiagnostics.ExportSettingsSnapshot(
+                    keepVideo = settings.keepVideo,
+                    keepAudio = settings.keepAudio,
+                    mergeSegments = settings.mergeSegments,
+                    rotationOverride = settings.rotationOverride,
+                    selectedTracks = settings.selectedTracks,
+                    deleteOriginalAfterExport = settings.deleteOriginalAfterExport,
+                    segmentCount = clip?.segments
+                        ?.count { it.action == com.tazztone.losslesscut.domain.model.SegmentAction.KEEP }
+                        ?: 0
+                ),
+                clip = clip?.let {
+                    com.tazztone.losslesscut.data.ExportDiagnostics.ClipSnapshot(
+                        fileName = it.fileName,
+                        durationMs = it.durationMs,
+                        width = it.width,
+                        height = it.height,
+                        rotation = it.rotation,
+                        fps = it.fps,
+                        videoMime = it.videoMime,
+                        audioMime = it.audioMime,
+                        sampleRate = it.sampleRate,
+                        channelCount = it.channelCount,
+                        isAudioOnly = it.isAudioOnly
+                    )
+                }
+            )
+        }.getOrElse {
+            Log.w(TAG, "Could not write the export failure report", it)
+            null
+        } != null
     }
 
     override fun onCleared() {

@@ -31,6 +31,7 @@ import com.tazztone.losslesscut.ui.compose.settings.SettingsBottomSheetDialogFra
 import com.tazztone.losslesscut.ui.compose.theme.LosslessCutTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -86,17 +87,25 @@ class MainActivity : BaseActivity() {
         }
 
     /**
-     * Creates `output/` and `archive/` inside the freshly granted folder and adopts them, so the
-     * export and archive targets are valid without a second picker.
+     * Creates `output/` and `archive/` inside the granted folder and adopts them, so the export
+     * and archive targets are valid without a second picker.
      *
-     * A partial result is reported rather than silently accepted: if the provider refused to create
-     * one of them, the previous target is left in place and the user is told, instead of exports
-     * failing later with no explanation.
+     * `announce = false` is the silent repair path taken at startup: the user did not just do
+     * anything, so a toast would be noise. Failures there are logged, and Settings still shows the
+     * folder as unset so the manual picker stays reachable.
      */
-    private suspend fun provisionManagedFolders(treeUri: Uri) {
+    private suspend fun provisionManagedFolders(treeUri: Uri, announce: Boolean = true) {
         val result = workingDirectoryStore.provisionManagedFolders(treeUri)
         result.outputUri?.let { workingDirectoryStore.adoptOutputFolder(it) }
         result.archiveUri?.let { workingDirectoryStore.adoptArchiveFolder(it, result.archiveName) }
+
+        if (!announce) {
+            Log.i(
+                "MainActivity",
+                "Managed folders: output=${result.outputUri != null}, archive=${result.archiveUri != null}"
+            )
+            return
+        }
 
         when {
             result.isComplete -> Toast.makeText(
@@ -165,8 +174,35 @@ class MainActivity : BaseActivity() {
         refreshWorkingDirectory()
         refreshEditStats()
 
+        repairManagedFoldersIfNeeded()
+
         loadRecentSessions()
         handleIncomingIntent(intent)
+    }
+
+    /**
+     * Re-creates and re-adopts the managed sub-folders when the export target has gone missing.
+     *
+     * This has to run on every start, not only inside the folder-grant callback. The grant callback
+     * fires once, when the user picks the folder; anyone who had already granted a working
+     * directory before this feature existed never went through it again, so `output/` was never
+     * created and `customOutputUri` stayed null — which silently kept the export on the old
+     * MediaStore default (`Movies/LosslessCut`) and made the whole working-folder feature look
+     * broken. Running it here repairs that on the first launch after an upgrade.
+     *
+     * Skipped when no working directory is granted (there is nothing to put the folders in), and
+     * skipped when the user deliberately chose a custom output folder by hand — that choice must
+     * not be overwritten on every launch.
+     */
+    private fun repairManagedFoldersIfNeeded() {
+        val treeUri = workingDirectoryStore.getTreeUri() ?: return
+        lifecycleScope.launch {
+            val outputUri = preferences.customOutputUriFlow.first()
+            if (outputUri == null) {
+                provisionManagedFolders(treeUri, announce = false)
+            }
+            refreshWorkingDirectory()
+        }
     }
 
     override fun onResume() {

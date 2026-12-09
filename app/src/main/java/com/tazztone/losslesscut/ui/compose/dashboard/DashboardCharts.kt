@@ -55,7 +55,17 @@ fun KeptRatioColumnChart(
 ) {
     if (histogram.isEmpty()) return
 
-    val producer = remember(histogram) { CartesianChartModelProducer() }
+    // No keys on `remember`: the producer must outlive every data change.
+    //
+    // Keying it on `histogram` (the old code) created a fresh CartesianChartModelProducer whenever
+    // the stats changed, and Vico treats a swapped producer as a programming error — it throws
+    // `IllegalStateException: A new CartesianChartModelProducer was provided` from inside
+    // `CartesianChartHost`. That is exactly the crash after a successful export: the export writes
+    // a new record, EditStatsStore reloads, the histogram changes, and the dashboard rebuilds the
+    // producer on the next frame. Keeping one producer and feeding it via runTransaction is the
+    // documented contract, and it is also what makes the chart update in place instead of
+    // re-creating the whole view.
+    val producer = remember { CartesianChartModelProducer() }
     LaunchedEffect(histogram) {
         producer.runTransaction {
             columnSeries { series(histogram.map { it.second }) }
@@ -106,7 +116,9 @@ fun RecentSegmentsLineChart(
 ) {
     if (counts.size < 2) return
 
-    val producer = remember(counts) { CartesianChartModelProducer() }
+    // Same rule as KeptRatioColumnChart: one producer for the lifetime of the composable, data
+    // pushed through runTransaction. Re-creating it on every data change throws.
+    val producer = remember { CartesianChartModelProducer() }
     LaunchedEffect(counts) {
         producer.runTransaction {
             lineSeries { series(counts) }

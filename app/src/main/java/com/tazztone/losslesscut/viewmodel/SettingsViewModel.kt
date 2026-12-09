@@ -116,6 +116,35 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
+    /**
+     * Clears the archive target and re-points it at the managed `<working>/archive` folder.
+     *
+     * Just nulling the preference would leave the archive switch on with nowhere to copy, and the
+     * post-export step silently skips archiving in that state. Falling back to the managed folder
+     * keeps the feature usable, and falls back to "unset" only when there is no working directory
+     * to point into.
+     */
+    fun resetArchiveFolder() {
+        viewModelScope.launch(ioDispatcher) {
+            val treeUri = workingDirectoryStore.getTreeUri()
+            if (treeUri == null) {
+                workingDirectoryStore.setArchiveTreeUri(null)
+                workingDirectoryStore.setArchiveDisplayName(null)
+                refreshArchiveFolderName()
+                return@launch
+            }
+            val result = workingDirectoryStore.provisionManagedFolders(treeUri)
+            val archiveUri = result.archiveUri
+            if (archiveUri != null) {
+                workingDirectoryStore.adoptArchiveFolder(archiveUri, result.archiveName)
+            } else {
+                workingDirectoryStore.setArchiveTreeUri(null)
+                workingDirectoryStore.setArchiveDisplayName(null)
+            }
+            refreshArchiveFolderName()
+        }
+    }
+
     fun refreshCacheUsage() {
         viewModelScope.launch(ioDispatcher) {
             val usage = analysisCache?.getCacheUsageBytes() ?: 0L
@@ -168,6 +197,28 @@ class SettingsViewModel @Inject constructor(
     fun setCustomOutputUri(uri: String?) {
         viewModelScope.launch(ioDispatcher) {
             preferences.setCustomOutputUri(uri)
+        }
+    }
+
+    /**
+     * Resets the export target back to the managed `<working>/output` folder, or to the MediaStore
+     * default when no working directory is granted.
+     *
+     * Resetting to a bare null used to mean "fall back to Movies/LosslessCut", even when a working
+     * directory was granted and its `output/` folder already existed. That contradicted what the
+     * working-folder feature promises, and it left the archive pointing somewhere else entirely.
+     * Re-adopting the managed folder keeps both targets consistent; null is now only the true
+     * no-working-directory case.
+     */
+    fun resetOutputFolder() {
+        viewModelScope.launch(ioDispatcher) {
+            val treeUri = workingDirectoryStore.getTreeUri()
+            if (treeUri == null) {
+                preferences.setCustomOutputUri(null)
+                return@launch
+            }
+            val result = workingDirectoryStore.provisionManagedFolders(treeUri)
+            preferences.setCustomOutputUri(result.outputUri?.toString())
         }
     }
 

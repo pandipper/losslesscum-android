@@ -13,7 +13,8 @@ Cut video on your phone without touching a single pixel. Load a file, drag the h
 - 📊 **A home screen that reports back** — three charts summarise your recent sessions, so you see how the week went at a glance.
 - 📱 **Portrait or landscape, same editor** — side rail when the phone is sideways, full-width timeline when it is upright. Turn the device and carry on.
 - ⚡ **Loads in a blink** — importing builds an index instead of decoding the file, so the editor is ready the moment you pick a clip.
-- 🎚 **Skip the audio** — switch the waveform off and nothing gets parsed for sound. Less work before you can cut.
+- 🎚 **Quiet preview, real audio out** — playback runs muted and the waveform only loads if you ask for it, so there is no audio sync to fight. The export still carries the sound.
+- 💬 **Subtitles ride along** — load a subtitle track and the export keeps only the lines that fall inside the pieces you kept.
 - 🔍 **Zoom in, lock in** — pinch the timeline down to the frame, lock a segment so it holds still while you carve around it.
 - 📦 **Export that cleans up** — keep, archive or delete the source in the same pass; `output/` and `archive/` are ready for you.
 

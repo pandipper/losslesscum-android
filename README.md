@@ -6,43 +6,43 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Cut video on your phone without touching a single pixel. Load a file, drag the handles, export — what you keep is exactly what was already there.
+LosslessCum trims and splits video on Android without re-encoding. Retained segments are copied from the source stream and only the container is rewritten, so output quality matches the input.
 
-## ✨ What makes it quick
+## Features
 
-- 📊 **A home screen that reports back** — three charts summarise your recent sessions, so you see how the week went at a glance.
-- 📱 **Portrait or landscape, same editor** — side rail when the phone is sideways, full-width timeline when it is upright. Turn the device and carry on.
-- ⚡ **Loads in a blink** — importing builds an index instead of decoding the file, so the editor is ready the moment you pick a clip.
-- 🎚 **Quiet preview, real audio out** — playback runs muted and the waveform only loads if you ask for it, so there is no audio sync to fight. The export still carries the sound.
-- 💬 **Subtitles ride along** — load a subtitle track and the export keeps only the lines that fall inside the pieces you kept.
-- 🔍 **Zoom in, lock in** — pinch the timeline down to the frame, lock a segment so it holds still while you carve around it.
-- 📦 **Export that cleans up** — keep, archive or delete the source in the same pass; `output/` and `archive/` are ready for you.
+- **Session dashboard** — three charts on the home screen summarise recent editing sessions: total duration processed, number of segments written, and time saved against a re-encode.
+- **Responsive editor layout** — in landscape the tool rail moves to the side and the timeline takes the remaining width; in portrait the timeline spans the full width. The layout follows device rotation and the editing state is preserved.
+- **Indexed import** — import builds an index over the container and keyframes instead of decoding frames, so a selected file becomes editable without a loading pass.
+- **Muted preview** — playback during editing runs without audio, and the waveform is generated only when requested. Audio/video sync work is therefore absent while scrubbing; exported files keep the original audio track.
+- **Subtitle tracks** — an external subtitle track can be loaded alongside the video. On export, only cues that fall inside retained segments are written.
+- **Frame-level zoom and segment lock** — the timeline supports two-finger pinch down to individual frames. Locked segments keep their in and out points while neighbouring cuts are adjusted.
+- **Export and source handling** — each export job can keep, archive or delete the source file in the same pass. Outputs are written to `output/`, archived sources to `archive/`.
 
 <p align="center">
   <img src="docs/images/LosslessCum.png" width="200" alt="LosslessCum icon">
 </p>
 
-## 📷 Screenshots
+## Screenshots
 
 | Home, settings, portrait editor | Waveform, segment lock, multiple cuts | Pinch to zoom the timeline |
 | --- | --- | --- |
 | <img src="docs/images/dashboard-settings-portrait.png" width="240" alt="Home screen, settings sheet and portrait editing layout"> | <img src="docs/images/waveform-lock-multi-segment.png" width="240" alt="Waveform display with locked segments and several cuts"> | <img src="docs/images/timeline-pinch-zoom.png" width="240" alt="Timeline zoomed with a two-finger pinch"> |
 
-## 🎬 Three steps
+## Usage
 
-1. **Load media** — pick your file. Grant a working folder once and exports land in its `output/`, out of your gallery.
-2. **Cut** — drag the handles, split where you like, rotate if the phone got it wrong, or let smart cut find the silence.
-3. **Export** — merge the pieces or write them separately, choose the track, then archive or delete the original.
+1. **Import** — select a video file. A working folder is authorised once; exports are written to its `output/` and do not enter the system gallery.
+2. **Edit** — drag the trim handles, split at any position, rotate when the orientation metadata is wrong, or run smart cut to locate silence.
+3. **Export** — merge the segments into one file or write them separately, select the audio track, then keep, archive or delete the source.
 
-Around that: keyframe snapping so cuts stay instant, silence and scene/black/freeze detection before you commit, batch export, multi-track selection, and sessions that come back if you leave mid-edit.
+Additional tools: keyframe snapping, silence / scene / black-frame / freeze detection before a cut is committed, batch export, multiple audio track selection, and session restore for edits that were interrupted.
 
-## ⬇️ Download
+## Download
 
-Grab the APK from the [latest release](https://github.com/pandipper/losslesscum-android/releases/latest). Android 10 or newer.
+APK from the [latest release](https://github.com/pandipper/losslesscum-android/releases/latest). Android 10 (API 29) or later.
 
-## 🛠 Build it yourself
+## Build
 
-Needs JDK 17, Android SDK 36 and Gradle 9.2.1.
+Requires JDK 17, Android SDK 36 and Gradle 9.2.1.
 
 ```bash
 git clone https://github.com/pandipper/losslesscum-android.git
@@ -50,7 +50,7 @@ cd losslesscum-android
 ./gradlew assembleDebug
 ```
 
-The APK lands in `app/build/outputs/apk/debug/app-debug.apk`.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## License
 

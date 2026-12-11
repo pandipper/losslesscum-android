@@ -8,15 +8,15 @@
 
 LosslessCum trims and splits video on Android without re-encoding. Retained segments are copied from the source stream and only the container is rewritten, so output quality matches the input.
 
-## Features
+## ✨ Features
 
-- **Session dashboard** — three charts on the home screen summarise recent editing sessions: total duration processed, number of segments written, and time saved against a re-encode.
-- **Responsive editor layout** — in landscape the tool rail moves to the side and the timeline takes the remaining width; in portrait the timeline spans the full width. The layout follows device rotation and the editing state is preserved.
-- **Indexed import** — import builds an index over the container and keyframes instead of decoding frames, so a selected file becomes editable without a loading pass.
-- **Muted preview** — playback during editing runs without audio, and the waveform is generated only when requested. Audio/video sync work is therefore absent while scrubbing; exported files keep the original audio track.
-- **Subtitle tracks** — an external subtitle track can be loaded alongside the video. On export, only cues that fall inside retained segments are written.
-- **Frame-level zoom and segment lock** — the timeline supports two-finger pinch down to individual frames. Locked segments keep their in and out points while neighbouring cuts are adjusted.
-- **Export and source handling** — each export job can keep, archive or delete the source file in the same pass. Outputs are written to `output/`, archived sources to `archive/`.
+1. 📊 **Session dashboard** — three charts on the home screen summarise recent editing sessions: total duration processed, number of segments written, and time saved against a re-encode.
+2. 📱 **Responsive editor layout** — in landscape the tool rail moves to the side and the timeline takes the remaining width; in portrait the timeline spans the full width. The layout follows device rotation and the editing state is preserved.
+3. ⚡ **Indexed import** — import builds an index over the container and keyframes instead of decoding frames, so a selected file becomes editable without a loading pass.
+4. 🔇 **Muted preview** — playback during editing runs without audio, and the waveform is generated only when requested. Audio/video sync work is therefore absent while scrubbing; exported files keep the original audio track.
+5. 💬 **Subtitle tracks** — an external subtitle track can be loaded alongside the video. On export, only cues that fall inside retained segments are written.
+6. 🔍 **Frame-level zoom and segment lock** — the timeline supports two-finger pinch down to individual frames. Locked segments keep their in and out points while neighbouring cuts are adjusted.
+7. 📦 **Export and source handling** — each export job can keep, archive or delete the source file in the same pass. Outputs are written to `output/`, archived sources to `archive/`.
 
 <p align="center">
   <img src="docs/images/LosslessCum.png" width="200" alt="LosslessCum icon">

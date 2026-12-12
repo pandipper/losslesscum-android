@@ -2,6 +2,7 @@ package com.tazztone.losslesscut.domain.usecase
 
 import com.tazztone.losslesscut.domain.di.IoDispatcher
 import com.tazztone.losslesscut.domain.model.*
+import com.tazztone.losslesscut.domain.model.ExportPlanner
 import com.tazztone.losslesscut.domain.repository.IVideoEditingRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -17,10 +18,24 @@ public class ExportUseCase @Inject constructor(
     private val repository: IVideoEditingRepository,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
+    /**
+     * One file that was written, with the source ranges it contains.
+     *
+     * The ranges are what subtitle slicing needs: a sidecar has to be cut with exactly the segments
+     * that went into *that* file, otherwise the cues of file 1 leak into file 2's timeline.
+     */
+    public data class ExportedFile(
+        val uri: String,
+        val fileName: String,
+        val ranges: List<LongRange>,
+        val durationMs: Long
+    )
+
     public sealed class Result {
         public data class Success(
             val count: Int,
             val outputUris: List<String> = emptyList(),
+            val files: List<ExportedFile> = emptyList(),
             val deleteOriginalAfterExport: Boolean = false,
             val sourceUris: List<String> = emptyList()
         ) : Result()
@@ -77,11 +92,7 @@ public class ExportUseCase @Inject constructor(
                 emit(Result.Failure("Selected clip index is invalid"))
                 return@flow
             }
-            if (params.mergeSegments) {
-                mergeSegments(params).collect { emit(it) }
-            } else {
-                cutSegments(params).collect { emit(it) }
-            }
+            writeGroups(params).collect { emit(it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -89,131 +100,122 @@ public class ExportUseCase @Inject constructor(
         }
     }.flowOn(ioDispatcher)
 
-    private fun mergeSegments(params: Params): Flow<Result> = flow {
-        val segments = params.clips.flatMap { clip ->
-            clip.segments.filter { it.action == SegmentAction.KEEP }
-                .map { seg -> clip.copy(segments = listOf(seg)) }
-        }
-
-        if (segments.isEmpty()) {
-            emit(Result.Failure("No tracks found to merge"))
-            return@flow
-        }
-
-        emit(Result.Progress(0, Result.Phase.Merging))
-        
-        val firstClip = params.clips[params.selectedClipIndex]
-        val extension = if (!params.keepVideo) "m4a" else "mp4"
-        val baseName = firstClip.fileName.substringBeforeLast(".")
-        val outputUri = repository.createMediaOutputUri("${baseName}_merged.$extension", !params.keepVideo)
-
-        if (outputUri == null) {
-            emit(Result.Failure("Failed to create output file"))
-            return@flow
-        }
-
-        try {
-            val result = repository.executeLosslessMerge(
-                outputUri, segments, params.keepAudio, params.keepVideo,
-                params.rotationOverride, params.selectedTracks
-            )
-
-            val sourceUris = params.clips.map { it.uri }.distinct()
-            result.fold(
-                onSuccess = {
-                    emit(
-                        Result.Success(
-                            count = 1,
-                            outputUris = listOf(outputUri),
-                            deleteOriginalAfterExport = params.deleteOriginalAfterExport,
-                            sourceUris = sourceUris
-                        )
-                    )
-                },
-                onFailure = {
-                    emit(failureWithCleanup(describe("Merge failed", it), listOf(outputUri)))
-                }
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            cleanupOutputs(listOf(outputUri))
-            throw e
-        } catch (e: Exception) {
-            cleanupOutputs(listOf(outputUri))
-            throw e
-        }
-    }
-
-    private fun cutSegments(params: Params): Flow<Result> = flow {
-        val selectedClip = params.clips[params.selectedClipIndex]
-        val segments = selectedClip.segments.filter { it.action == SegmentAction.KEEP }
-
-        if (segments.isEmpty()) {
+    /**
+     * Writes one file per [ExportGroup].
+     *
+     * A group of one segment is a plain cut; a group of several is a merge of just those segments.
+     * Both paths share the naming and cleanup logic, which is why they are no longer two separate
+     * flows: the old split meant grouped exports fell back to one-file-per-segment.
+     */
+    private fun writeGroups(params: Params): Flow<Result> = flow {
+        val groups = ExportPlanner.plan(params.clips, params.mergeSegments)
+        if (groups.isEmpty()) {
             emit(Result.Failure("No tracks found to cut"))
             return@flow
         }
 
-        var successCount = 0
-        val outputUris = mutableListOf<String>()
-        val createdOutputUris = mutableListOf<String>()
+        val extension = if (!params.keepVideo) "m4a" else "mp4"
+        val nameOwner = params.clips.getOrNull(params.selectedClipIndex)
+            ?: params.clips.first()
+        val names = OutputNaming(
+            extension = extension,
+            combinedBaseName = nameOwner.fileName.substringBeforeLast("."),
+            combined = params.mergeSegments
+        )
+
+        val createdUris = mutableListOf<String>()
+        val files = mutableListOf<ExportedFile>()
         val errors = mutableListOf<String>()
 
         try {
-            for ((index, segment) in segments.withIndex()) {
+            for ((index, group) in groups.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                val progress = ((index.toFloat() / segments.size) * 100).toInt()
-                emit(Result.Progress(progress, Result.Phase.SavingSegment(index + 1, segments.size)))
+                val progress = ((index.toFloat() / groups.size) * 100).toInt()
+                val clip = params.clips[group.clipIndex]
+                emit(Result.Progress(progress, Result.Phase.SavingSegment(index + 1, groups.size)))
 
-                val extension = if (!params.keepVideo) "m4a" else "mp4"
-                val timeSuffix = "_${TimeUtils.formatFilenameDuration(segment.startMs)}" +
-                        "-${TimeUtils.formatFilenameDuration(segment.endMs)}"
-                val baseName = selectedClip.fileName.substringBeforeLast(".")
-                val outputUri = repository.createMediaOutputUri("$baseName$timeSuffix.$extension", !params.keepVideo)
-
+                val fileName = names.next(clip.fileName, group)
+                val outputUri = repository.createMediaOutputUri(fileName, !params.keepVideo)
                 if (outputUri == null) {
                     // Name the file and the likely cause. "Failed to create output file" alone
                     // told the user nothing: the usual reason is a custom export folder whose SAF
                     // grant no longer permits writing, and that is fixable from Settings.
                     errors.add(
                         "Failed to create output file for segment ${index + 1} " +
-                            "($baseName$timeSuffix.$extension): the export folder is not writable"
+                            "($fileName): the export folder is not writable"
                     )
                     continue
                 }
-                createdOutputUris.add(outputUri)
+                createdUris.add(outputUri)
 
-                val result = repository.executeLosslessCut(
-                    selectedClip.uri, outputUri, segment.startMs, segment.endMs,
-                    params.keepAudio, params.keepVideo,
-                    params.rotationOverride ?: selectedClip.rotation, params.selectedTracks
-                )
+                val result = writeGroup(params, clip, group, outputUri)
                 result.fold(
                     onSuccess = {
-                        outputUris.add(outputUri)
-                        successCount++
+                        files += ExportedFile(
+                            uri = outputUri,
+                            fileName = fileName,
+                            ranges = group.segments.map { it.startMs..it.endMs },
+                            durationMs = group.durationMs
+                        )
                     },
-                    onFailure = { errors.add(describe("Segment ${index + 1} failed", it)) }
+                    onFailure = { error -> errors.add(describe("Segment ${index + 1} failed", error)) }
                 )
             }
 
-            if (errors.isEmpty() && successCount > 0) {
+            if (errors.isEmpty() && files.isNotEmpty()) {
                 emit(
                     Result.Success(
-                        count = successCount,
-                        outputUris = outputUris,
+                        count = files.size,
+                        outputUris = files.map { it.uri },
+                        files = files,
                         deleteOriginalAfterExport = params.deleteOriginalAfterExport,
-                        sourceUris = listOf(selectedClip.uri)
+                        sourceUris = params.clips.map { it.uri }.distinct()
                     )
                 )
             } else if (errors.isNotEmpty()) {
-                emit(failureWithCleanup(errors.joinToString("\n"), createdOutputUris))
+                emit(failureWithCleanup(errors.joinToString("\n"), createdUris))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            cleanupOutputs(createdOutputUris)
+            cleanupOutputs(createdUris)
             throw e
         } catch (e: Exception) {
-            cleanupOutputs(createdOutputUris)
+            cleanupOutputs(createdUris)
             throw e
         }
+    }
+
+    /**
+     * Writes one group into [outputUri].
+     *
+     * The return type is spelled `kotlin.Result` on purpose: this class declares its own nested
+     * `Result` for the export stream, and an unqualified `Result<String>` here resolves to that one
+     * and fails to compile.
+     *
+     * Combined mode always goes through the merge pipeline, even when it happens to hold a single
+     * segment: the two pipelines differ in how they treat the source rotation and the track set, and
+     * silently switching a "merge everything" export onto the cut path would change its output.
+     */
+    private suspend fun writeGroup(
+        params: Params,
+        clip: MediaClip,
+        group: ExportGroup,
+        outputUri: String
+    ): kotlin.Result<String> {
+        if (!params.mergeSegments && group.segments.size == 1) {
+            val segment = group.segments.first()
+            return repository.executeLosslessCut(
+                clip.uri, outputUri, segment.startMs, segment.endMs,
+                params.keepAudio, params.keepVideo,
+                params.rotationOverride ?: clip.rotation, params.selectedTracks
+            )
+        }
+        // The merge path wants one clip per segment: the muxer reads each entry as an independent
+        // span of its own source file.
+        val pieces = group.segments.map { clip.copy(segments = listOf(it)) }
+        return repository.executeLosslessMerge(
+            outputUri, pieces, params.keepAudio, params.keepVideo,
+            params.rotationOverride, params.selectedTracks
+        )
     }
 
     private suspend fun failureWithCleanup(message: String, outputUris: List<String>): Result.Failure {
@@ -257,6 +259,41 @@ public class ExportUseCase @Inject constructor(
 
     private suspend fun cleanupOutputs(outputUris: List<String>): List<String> = withContext(NonCancellable) {
         outputUris.distinct().filterNot { repository.deleteOutput(it) }
+    }
+
+    /**
+     * Names each output file, keeping the names unique.
+     *
+     * Combined mode keeps the historical `<clip>_merged.<ext>`. Per-group mode needs one name per
+     * file, and two clips in the same playlist can share a base name, so a running counter is
+     * appended only when a name has already been used — the first export of a playlist still gets
+     * the plain name a user expects.
+     */
+    private class OutputNaming(
+        private val extension: String,
+        private val combinedBaseName: String,
+        private val combined: Boolean
+    ) {
+        private val used = mutableSetOf<String>()
+
+        fun next(clipFileName: String, group: ExportGroup): String {
+            val base = if (combined) combinedBaseName else clipFileName.substringBeforeLast(".")
+            val candidate = if (group.segments.size > 1 || combined) {
+                "${base}_merged.$extension"
+            } else {
+                val segment = group.segments.first()
+                "${base}_${TimeUtils.formatFilenameDuration(segment.startMs)}" +
+                    "-${TimeUtils.formatFilenameDuration(segment.endMs)}.$extension"
+            }
+            if (used.add(candidate)) return candidate
+
+            var counter = 2
+            while (true) {
+                val numbered = "${candidate.substringBeforeLast(".")}_$counter.$extension"
+                if (used.add(numbered)) return numbered
+                counter++
+            }
+        }
     }
 
     private companion object {

@@ -1,4 +1,4 @@
-# Contributing to LosslessCut (MP4)
+# Contributing to LosslessCum
 
 Thank you for your interest in contributing! This guide outlines local environment setup, developer tooling, coding standards, and verification steps.
 

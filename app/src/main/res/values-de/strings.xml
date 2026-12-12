@@ -66,7 +66,7 @@
     <string name="combined_output">Zusammengefasstes Ergebnis</string>
     <string name="combined_output_description">Alle behaltenen Bereiche aus geladenen Clips zu einer MP4/M4A-Datei zusammenführen.</string>
     <string name="separate_output">Separate Dateien</string>
-    <string name="separate_output_description">Jeden behaltenen Bereich des ausgewählten Clips als einzelne MP4/M4A-Datei exportieren.</string>
+    <string name="separate_output_description">Je einen Bereich als eigene Datei exportieren. Bereiche, die einer Gruppe zugeordnet wurden, landen gemeinsam in einer Datei.</string>
     <string name="rotation_metadata_section">AUSRICHTUNG</string>
     <string name="rotation_metadata_label">Ausrichtung festlegen</string>
     <string name="rotation_metadata_description">Legt die Ausrichtung des exportierten Videos fest.</string>
@@ -394,4 +394,26 @@
     <string name="stats_chart_recent_segments">Segmente pro Export (aktuell)</string>
     <string name="stats_chart_source_length">Quelllänge (größte zuerst)</string>
     <string name="stats_chart_hourly">Exporte nach Tagesstunde</string>
+
+    <!-- Zusammenführen -->
+    <string name="merge_mode">Segmente zusammenführen</string>
+    <string name="merge_mode_hint">Segmente antippen, um sie dem Zusammenführen hinzuzufügen</string>
+    <string name="merge_group_added">Zum Zusammenführen hinzugefügt</string>
+    <string name="merge_group_removed">Aus dem Zusammenführen entfernt</string>
+    <string name="merge_group_count">%1$d ausgewählt · erneut antippen zum Beenden</string>
+    <string name="merge_clear">Auswahl aufheben</string>
+
+    <!-- Exportergebnis und Statistik -->
+    <string name="export_done">Export abgeschlossen</string>
+    <string name="subtitle_export_done_count">Untertitel gespeichert: %1$d Datei(en)</string>
+    <string name="stats_time_saved_caption">Eingesparte Zeit</string>
+    <string name="stats_storage_saved_caption">Eingesparter Speicher</string>
+    <string name="stats_time_saved_value">%1$d Min.</string>
+    <string name="stats_time_saved_value_hours">%1$d Std. %2$d Min.</string>
+    <string name="stats_storage_saved_value">%1$s GB</string>
+    <string name="stats_storage_saved_value_mb">%1$s MB</string>
+    <string name="stats_clear_data">Statistik löschen</string>
+    <string name="stats_clear_confirm_title">Statistik löschen?</string>
+    <string name="stats_clear_confirm_message">Alle erfassten Sitzungen, eingesparte Zeit und eingesparter Speicher werden gelöscht. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="stats_cleared">Statistik gelöscht</string>
 </resources>

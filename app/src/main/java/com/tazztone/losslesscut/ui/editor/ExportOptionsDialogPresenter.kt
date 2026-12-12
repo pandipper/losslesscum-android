@@ -187,12 +187,11 @@ class ExportOptionsDialogPresenter(
         } else {
             selectedTracks.any { tracksById[it]?.isVideo == true }
         }
-        val fileCount = if (mergeSegments) 1 else {
-            state.clips.getOrNull(state.selectedClipIndex)
-                ?.segments
-                ?.count { it.action == SegmentAction.KEEP }
-                ?: 0
-        }
+        // Counted through the same planner the export runs, so the number in the dialog cannot
+        // disagree with the number of files that actually appear: merges collapse several segments
+        // into one file, and a per-segment count would overstate the result.
+        val fileCount = com.tazztone.losslesscut.domain.model.ExportPlanner
+            .outputFileCount(state.clips, mergeSegments)
         footerSummary.text = context.getString(
             R.string.export_summary,
             if (keepVideo) context.getString(R.string.export_format_mp4)

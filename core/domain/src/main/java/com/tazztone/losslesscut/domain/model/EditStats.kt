@@ -18,7 +18,15 @@ public data class EditStatRecord(
     /** Total kept time across all exported segments. */
     public val keptMs: Long,
     public val openedAtMs: Long,
-    public val exportedAtMs: Long
+    public val exportedAtMs: Long,
+    /**
+     * Bytes freed on disk by this export: source size minus the size of everything written.
+     *
+     * Zero for records written before the field existed, and zero when the provider refused to
+     * report a size. The dashboard treats a zero as "not measured" and leaves it out of the
+     * average rather than counting it as "nothing was saved".
+     */
+    public val bytesSaved: Long = 0L
 ) {
     /**
      * Active editing time, capped at two hours.
@@ -76,7 +84,23 @@ public data class EditStats(
      * Feeds the heat strip. Hour comes from the device clock at export time; it is stored as a
      * plain millisecond timestamp, so this is derived rather than recorded separately.
      */
-    public val hourlyExportCounts: List<Int> = emptyList()
+    public val hourlyExportCounts: List<Int> = emptyList(),
+    /**
+     * Total media removed by cutting, across every session, in milliseconds.
+     *
+     * This is the headline the dashboard shows as "time saved": source duration minus exported
+     * duration, summed. It is a duration of material that no longer has to be watched, scrubbed or
+     * stored — not a claim about how long the user sat in front of the app, which
+     * [totalEditingMs] already covers.
+     */
+    public val totalTrimmedMs: Long = 0L,
+    /**
+     * Total bytes not written to storage, across every session.
+     *
+     * Source size minus output size, summed over the sessions that reported both. Sessions with an
+     * unmeasured size contribute nothing instead of a negative or invented number.
+     */
+    public val totalBytesSaved: Long = 0L
 ) {
     /** One bar of the source-length ranking. */
     public data class SourceLengthRow(
@@ -158,7 +182,12 @@ public data class EditStats(
                 totalKeptMs = records.sumOf { it.keptMs },
                 totalEditingMs = records.sumOf { it.editingMs },
                 sourceLengthRows = lengthRows,
-                hourlyExportCounts = hourly.toList()
+                hourlyExportCounts = hourly.toList(),
+                // Clamped per record: a source shorter than what was written (a container with
+                // heavier overhead, or a size the provider reported inconsistently) would otherwise
+                // subtract from the total and understate every other session's saving.
+                totalTrimmedMs = records.sumOf { (it.durationMs - it.keptMs).coerceAtLeast(0L) },
+                totalBytesSaved = records.sumOf { it.bytesSaved.coerceAtLeast(0L) }
             )
         }
 

@@ -309,10 +309,20 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
             state.selectedSegmentId?.let { viewModel.toggleSegmentLock(it) }
         }
 
-        binding.navBar.btnSnapshot.setOnClickListener { viewModel.extractSnapshot(playerManager.currentPosition) }
+        // Merge is a property applied to segments, not an action: the first tap enters collection
+        // mode, timeline taps then add or remove segments from the group, and the second tap closes
+        // the mode. Nothing is exported here — the grouping only takes effect when the user picks
+        // export, where each group becomes one file.
+        binding.navBar.btnMerge.setOnClickListener { toggleMergeMode() }
+        // Long press drops the collected group without leaving the mode, which is the only way to
+        // take back a selection that was built up over several taps.
+        binding.navBar.btnMerge.setOnLongClickListener {
+            viewModel.clearMergeGroups()
+            Toast.makeText(requireContext(), R.string.merge_clear, Toast.LENGTH_SHORT).show()
+            true
+        }
 
         binding.navBar.btnSubtitle.setOnClickListener { showSubtitlePicker() }
-
         binding.editingControls.btnDelete.setOnClickListener {
             val state = viewModel.uiState.value
             if (state is VideoEditingUiState.Success) {
@@ -441,6 +451,11 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                 onDismiss = { binding.seekerContainer.customVideoSeeker.splitPreviewTimeMs = null }
             )
         }
+        // A tap in merge mode adds or removes the segment from the group being collected; the
+        // ViewModel ignores it when the mode is off, so no state is duplicated here.
+        binding.seekerContainer.customVideoSeeker.onMergeSegmentTapped = { id ->
+            viewModel.toggleSegmentMergeGroup(id)
+        }
     }
 
     private fun observeViewModel() {
@@ -487,12 +502,12 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                             // fill — the 0-byte leftovers. Run them in one coroutine, archive first.
                             handlePostExportFileActions(event)
                         }
-                        if (event.success && event.outputUris.isNotEmpty()) {
-                            val bottomSheet = com.tazztone.losslesscut.ui.compose.export.ExportSuccessBottomSheetDialogFragment.newInstance(
-                                outputUris = event.outputUris,
-                                isAudioOnly = event.isAudioOnly
-                            )
-                            bottomSheet.show(childFragmentManager, "ExportSuccessBottomSheet")
+                        if (event.success) {
+                            // The success panel used to open here and offer share/open/continue.
+                            // It is gone: the source has just been archived or deleted, so staying
+                            // in the editor has nothing left to act on. A single toast reports the
+                            // result and the home screen is where the next job starts.
+                            leaveEditorAfterExport()
                         }
                     }
 
@@ -505,6 +520,26 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.waveformData.collect { waveform -> binding.seekerContainer.customVideoSeeker.setWaveformData(waveform) }
+        }
+    }
+
+    /**
+     * Closes the editor once the export is done.
+     *
+     * The export is the last thing the editor is for: the originals have been kept, archived or
+     * deleted by this point, and the finished files are not editable here anyway. Returning to the
+     * home screen puts the user where the next job starts instead of leaving them on a timeline
+     * whose work is already written out.
+     *
+     * Posted rather than called inline so the toast above it is not cancelled by the finish, and
+     * guarded so a fragment that is already leaving does not try to finish twice.
+     */
+    private fun leaveEditorAfterExport() {
+        val host = activity ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            delay(EXPORT_EXIT_DELAY_MS)
+            if (!isAdded) return@launch
+            host.finish()
         }
     }
 
@@ -647,6 +682,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         binding.seekerContainer.customVideoSeeker.setKeyframes(state.keyframes)
         binding.seekerContainer.customVideoSeeker.setSegments(state.segments, state.selectedSegmentId)
         binding.seekerContainer.customVideoSeeker.detectionPreviewRanges = state.detectionPreviewRanges
+        binding.seekerContainer.customVideoSeeker.mergeSelectionMode = state.mergeMode
         playlistDelegate.submitList(state)
 
         if (state.isAudioOnly) {
@@ -673,6 +709,8 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
 
         binding.editingControls.btnReset.isEnabled = state.canResetSegments
         binding.editingControls.btnReset.alpha = if (state.canResetSegments) 1.0f else 0.5f
+
+        updateMergeButtonUI(state)
 
         val selectedSeg = state.segments.find { it.id == state.selectedSegmentId }
         val deleteIcon = if (selectedSeg?.action == SegmentAction.DISCARD) {
@@ -731,6 +769,45 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
         val state = viewModel.uiState.value as? VideoEditingUiState.Success ?: return
         updateControlsAndBadgesUI(state)
+    }
+
+    /**
+     * Reflects merge-collection mode on the toolbar button.
+     *
+     * Tint and tooltip carry the state, the same way the waveform toggle does: an active mode has
+     * to be visible from the timeline, because while it is on a tap means "select", not "seek".
+     */
+    private fun updateMergeButtonUI(state: VideoEditingUiState.Success) {
+        val active = state.mergeMode
+        binding.navBar.btnMerge.setColorFilter(
+            ContextCompat.getColor(
+                requireContext(),
+                if (active) R.color.colorAccent else android.R.color.white
+            )
+        )
+        val label = if (active && state.mergeGroupSegmentCount > 0) {
+            getString(R.string.merge_group_count, state.mergeGroupSegmentCount)
+        } else if (active) {
+            getString(R.string.merge_mode_hint)
+        } else {
+            getString(R.string.merge_mode)
+        }
+        binding.navBar.btnMerge.contentDescription = label
+        TooltipCompat.setTooltipText(binding.navBar.btnMerge, label)
+    }
+
+    /**
+     * Enters or leaves merge-collection mode.
+     *
+     * Pauses playback on entry: the mode turns timeline taps into selection taps, and a running
+     * playhead moving under the finger would make the target segment ambiguous.
+     */
+    private fun toggleMergeMode() {
+        playerManager.pause()
+        val active = viewModel.toggleMergeMode()
+        val message = if (active) R.string.merge_mode_hint else R.string.merge_mode
+        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        (viewModel.uiState.value as? VideoEditingUiState.Success)?.let { updateMergeButtonUI(it) }
     }
 
     private fun updateHoldStepSizeUI(seconds: Int) {
@@ -821,5 +898,15 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         }
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        /**
+         * How long the "Export complete" toast stays before the editor closes.
+         *
+         * Long enough to read three words, short enough that the transition does not feel like a
+         * separate step the user has to wait through.
+         */
+        const val EXPORT_EXIT_DELAY_MS = 1200L
     }
 }

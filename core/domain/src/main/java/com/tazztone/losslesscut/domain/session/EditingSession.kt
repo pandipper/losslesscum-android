@@ -340,8 +340,73 @@ public class EditingSession(
         )
     }
 
-    public fun reorderClips(fromIndex: Int, toIndex: Int): Boolean {
+    /**
+     * Adds or removes [segmentId] from the merge group of the selected clip.
+     *
+     * Merge groups are how the editor expresses "these cuts belong in one file". The button that
+     * drives this is a mode toggle: tapping a segment while the mode is on adds it, tapping it
+     * again removes it. Group ids are local to a clip and are only ever compared within it.
+     *
+     * Returns the new group membership, or null when the segment could not be toggled (not a keep
+     * segment, or not found).
+     */
+    public fun toggleSegmentMergeGroup(segmentId: UUID, groupId: Int): Boolean? {
         val current = _state.value
+        val clip = current.selectedClip ?: return null
+        val segment = clip.segments.find { it.id == segmentId } ?: return null
+        if (segment.action != SegmentAction.KEEP) return null
+
+        pushHistory()
+
+        val targetGroup = if (segment.mergeGroupId == groupId) null else groupId
+        val updatedSegments = clip.segments.map {
+            if (it.id == segmentId) it.copy(mergeGroupId = targetGroup) else it
+        }
+        val updatedClip = clip.copy(segments = updatedSegments)
+        val updatedClips = current.clips.toMutableList().apply {
+            this[current.selectedClipIndex] = updatedClip
+        }
+
+        _state.value = current.copy(
+            clips = updatedClips,
+            isDirty = true,
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = false
+        )
+        return targetGroup != null
+    }
+
+    /** Clears every merge group of the selected clip, leaving the cuts themselves untouched. */
+    public fun clearMergeGroups(): Boolean {
+        val current = _state.value
+        val clip = current.selectedClip ?: return false
+        if (clip.segments.none { it.mergeGroupId != null }) return false
+
+        pushHistory()
+
+        val updatedClip = clip.copy(segments = clip.segments.map { it.copy(mergeGroupId = null) })
+        val updatedClips = current.clips.toMutableList().apply {
+            this[current.selectedClipIndex] = updatedClip
+        }
+
+        _state.value = current.copy(
+            clips = updatedClips,
+            isDirty = true,
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = false
+        )
+        return true
+    }
+
+    /** Kept segments that belong to a merge group, in timeline order. */
+    public fun mergeGroupMembers(groupId: Int): List<TrimSegment> {
+        val clip = _state.value.selectedClip ?: return emptyList()
+        return clip.segments
+            .filter { it.mergeGroupId == groupId && it.action == SegmentAction.KEEP }
+            .sortedBy { it.startMs }
+    }
+
+    public fun reorderClips(fromIndex: Int, toIndex: Int): Boolean {        val current = _state.value
         if (fromIndex !in current.clips.indices || toIndex !in current.clips.indices || fromIndex == toIndex) {
             return false
         }

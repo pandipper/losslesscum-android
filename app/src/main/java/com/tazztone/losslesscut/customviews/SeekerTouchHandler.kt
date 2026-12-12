@@ -65,10 +65,22 @@ internal class SeekerTouchHandler(private val seeker: CustomVideoSeeker) {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             val contentX = e.x + seeker.scrollOffsetX
             val timeMs = seeker.xToTime(contentX)
-            
+
             if (!seeker.isRemuxMode) {
                 val tappedSegment = seeker.segments.find { 
                     it.action == SegmentAction.KEEP && timeMs in it.startMs..it.endMs 
+                }
+                // In merge-collection mode a tap picks the segment for the merge instead of
+                // seeking: the user is choosing cuts, and moving the playhead as well would make
+                // the selection feel like it also scrubbed the video.
+                if (seeker.mergeSelectionMode) {
+                    if (tappedSegment != null) {
+                        seeker.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        seeker.onSegmentSelected?.invoke(tappedSegment.id)
+                        seeker.onMergeSegmentTapped?.invoke(tappedSegment.id)
+                    }
+                    seeker.invalidate()
+                    return true
                 }
                 if (tappedSegment != null) {
                     seeker.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

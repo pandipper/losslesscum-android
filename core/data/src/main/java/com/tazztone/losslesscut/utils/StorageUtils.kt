@@ -55,6 +55,22 @@ class StorageUtils @Inject constructor(
         name
     }
 
+    /**
+     * Byte size of the document behind [uri], or 0 when the provider does not report one.
+     *
+     * Feeds the "storage saved" statistic. A provider is free to omit `COLUMN_SIZE` (some cloud
+     * providers do), and that must read as "unknown" rather than as a zero-byte file: a zero here
+     * would quietly inflate the saved-space total by the size of the whole source.
+     */
+    suspend fun getFileSize(uri: Uri): Long = withContext(ioDispatcher) {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+                } ?: 0L
+        }.getOrDefault(0L)
+    }
+
 
     /**
      * Creates the output document for an export.

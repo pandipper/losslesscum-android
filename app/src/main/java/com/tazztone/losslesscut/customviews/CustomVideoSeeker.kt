@@ -42,6 +42,30 @@ open class CustomVideoSeeker @JvmOverloads constructor(
     var onSegmentBoundsChanged: ((UUID, Long, Long, Long) -> Unit)? = null
     var onSegmentBoundsDragEnd: (() -> Unit)? = null
 
+    /**
+     * Called when a segment is tapped while [mergeSelectionMode] is on.
+     *
+     * Separate from [onSegmentSelected] because the two mean different things: selection moves the
+     * editor's focus, this adds the segment to a merge group. Both fire, so the tapped segment is
+     * also highlighted while it is being collected.
+     */
+    var onMergeSegmentTapped: ((UUID) -> Unit)? = null
+
+    /**
+     * While true, a timeline tap collects the segment into a merge group instead of seeking.
+     *
+     * Driven by the merge button. Seeking is suppressed on purpose: with the mode on, every tap is
+     * a choice about which cuts belong together, and a moving playhead makes that choice harder to
+     * aim.
+     */
+    var mergeSelectionMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     internal var keyframes = listOf<Long>() // milliseconds
     var isLosslessMode = true
     var isRemuxMode = false

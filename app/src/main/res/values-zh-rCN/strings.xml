@@ -65,7 +65,7 @@
     <string name="combined_output">合并成一个</string>
     <string name="combined_output_description">把所有保留区间合成单个 MP4/M4A。</string>
     <string name="separate_output">分开导出</string>
-    <string name="separate_output_description">每个保留区间各导出一个文件。</string>
+    <string name="separate_output_description">每个保留区间各导出一个文件；已合并分组的区间会写成同一个文件。</string>
     <string name="rotation_metadata_section">方向</string>
     <string name="rotation_metadata_label">设置方向</string>
     <string name="rotation_metadata_description">设置导出视频的方向。</string>
@@ -393,4 +393,26 @@
     <string name="stats_chart_recent_segments">最近每次导出的片段数</string>
     <string name="stats_chart_source_length">源视频时长排行（从长到短）</string>
     <string name="stats_chart_hourly">按小时的导出分布</string>
+
+    <!-- 合并 -->
+    <string name="merge_mode">合并片段</string>
+    <string name="merge_mode_hint">点选片段加入合并</string>
+    <string name="merge_group_added">已加入合并</string>
+    <string name="merge_group_removed">已移出合并</string>
+    <string name="merge_group_count">已选 %1$d 段 · 再点一次完成</string>
+    <string name="merge_clear">清空合并选择</string>
+
+    <!-- 导出结果与统计 -->
+    <string name="export_done">导出完成</string>
+    <string name="subtitle_export_done_count">已保存字幕 %1$d 个</string>
+    <string name="stats_time_saved_caption">剪辑节省的时长</string>
+    <string name="stats_storage_saved_caption">节省的存储</string>
+    <string name="stats_time_saved_value">%1$d 分钟</string>
+    <string name="stats_time_saved_value_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="stats_storage_saved_value">%1$s GB</string>
+    <string name="stats_storage_saved_value_mb">%1$s MB</string>
+    <string name="stats_clear_data">清空统计数据</string>
+    <string name="stats_clear_confirm_title">清空统计？</string>
+    <string name="stats_clear_confirm_message">所有记录的剪辑次数、节省时长与节省存储都会被删除，且无法恢复。</string>
+    <string name="stats_cleared">统计已清空</string>
 </resources>

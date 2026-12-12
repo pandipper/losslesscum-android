@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="280" viewBox="0 0 1000 280" role="img" aria-label="LosslessCum: lossless video trimming for Android">
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10141E"/>
+      <stop offset="0.55" stop-color="#0A0D14"/>
+      <stop offset="1" stop-color="#050608"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="0.2" cy="0.35" r="0.55">
+      <stop offset="0" stop-color="#00C8FF" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#00C8FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00C8FF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#00C8FF" stop-opacity="0.05"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1000" height="280" fill="url(#panel)"/>
+  <rect width="1000" height="280" fill="url(#lamp)"/>
+
+  <!-- Cut marks: the two halves of one timeline, offset along the cut line.
+       Kept to the upper left only: a second cluster under the subtitle crowded the caption at
+       README display width. -->
+  <g opacity="0.55">
+    <rect x="72" y="70" width="150" height="8" rx="4" fill="#00C8FF" opacity="0.35"/>
+    <rect x="72" y="90" width="96" height="8" rx="4" fill="#00C8FF" opacity="0.2"/>
+  </g>
+
+  <text x="72" y="150" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="66" font-weight="700" letter-spacing="1" fill="#F2F6FF">LosslessCum</text>
+  <text x="72" y="186" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="24" fill="#8FA6BF">Lossless video trimming and merging for Android</text>
+
+  <rect x="72" y="212" width="330" height="2" fill="url(#rule)"/>
+
+  <text x="72" y="246" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="18" letter-spacing="3" fill="#00C8FF" opacity="0.85">NO RE-ENCODE · KEYFRAME-SNAPPED · ON-DEVICE</text>
+
+  <!-- Merge glyph: two ranges joining into one output file. -->
+  <g transform="translate(742,86)" fill="none" stroke="#00C8FF" stroke-linecap="round">
+    <rect x="0" y="14" width="64" height="26" rx="6" stroke-width="3" stroke-opacity="0.55"/>
+    <rect x="0" y="64" width="64" height="26" rx="6" stroke-width="3" stroke-opacity="0.55"/>
+    <path d="M64 27 C 96 27, 96 77, 128 77" stroke-width="3"/>
+    <path d="M64 77 C 96 77, 96 77, 128 77" stroke-width="3" stroke-opacity="0.45"/>
+    <rect x="128" y="44" width="46" height="66" rx="8" stroke-width="3"/>
+    <path d="M146 62 h10 M146 77 h10 M146 92 h10" stroke-width="3" stroke-opacity="0.6"/>
+  </g>
+</svg>

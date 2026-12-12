@@ -33,7 +33,17 @@ public data class TrimSegment(
      *
      * Defaults to false so previously saved sessions deserialize unchanged.
      */
-    public val isLocked: Boolean = false
+    public val isLocked: Boolean = false,
+    /**
+     * Merge group this segment belongs to, or null when it exports on its own.
+     *
+     * Segments sharing a group id are written into one file, whatever the export dialog's
+     * combined/separate choice says. The group is an explicit instruction from the merge button,
+     * so it outranks the dialog default instead of being a hint the dialog can override.
+     *
+     * Defaults to null so previously saved sessions deserialize unchanged.
+     */
+    public val mergeGroupId: Int? = null
 )
 
 @Serializable

@@ -28,6 +28,7 @@ import com.tazztone.losslesscut.domain.model.SessionSummary
 import com.tazztone.losslesscut.domain.usecase.SessionUseCase
 import com.tazztone.losslesscut.ui.compose.dashboard.MainDashboardScreen
 import com.tazztone.losslesscut.ui.compose.settings.SettingsBottomSheetDialogFragment
+import com.tazztone.losslesscut.ui.compose.splash.SplashOverlay
 import com.tazztone.losslesscut.ui.compose.theme.LosslessCutTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -148,6 +149,7 @@ class MainActivity : BaseActivity() {
             val accentColorName by preferences.accentColorFlow.collectAsStateWithLifecycle(
                 initialValue = preferences.getAccentColorSync()
             )
+            var showSplash by remember { mutableStateOf(savedInstanceState == null) }
 
             LosslessCutTheme(accentColorName = accentColorName) {
                 MainDashboardScreen(
@@ -162,10 +164,19 @@ class MainActivity : BaseActivity() {
                     onEntrySelected = { entry -> openEntry(entry) },
                     onBrowseFiles = { singleMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
                     editStats = editStats,
+                    onClearStats = ::confirmClearStats,
                     onOpenSettings = ::showSettingsDialog,
                     onOpenAbout = ::showAboutDialog,
                     onResumeSession = ::resumeSession,
                     onRemoveSession = ::removeSession
+                )
+
+                // Drawn over the dashboard rather than as a separate screen: the dashboard is
+                // already composed underneath, so when the overlay fades out there is nothing left
+                // to inflate and the handoff cannot show a blank frame.
+                SplashOverlay(
+                    visible = showSplash,
+                    onFinished = { showSplash = false }
                 )
             }
         }
@@ -301,6 +312,30 @@ class MainActivity : BaseActivity() {
     private fun refreshEditStats() {
         lifecycleScope.launch {
             editStats = editStatsStore.loadStats()
+        }
+    }
+
+    /**
+     * Asks before wiping the statistics.
+     *
+     * The long press already made the intent deliberate, but the action is irreversible and there
+     * is no backup of the log, so one confirmation is the difference between "I meant this" and a
+     * thumb resting on the corner of the card.
+     */
+    private fun confirmClearStats() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.stats_clear_confirm_title)
+            .setMessage(R.string.stats_clear_confirm_message)
+            .setPositiveButton(R.string.stats_clear_data) { _, _ -> clearEditStats() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun clearEditStats() {
+        lifecycleScope.launch {
+            editStatsStore.clear()
+            refreshEditStats()
+            Toast.makeText(this@MainActivity, R.string.stats_cleared, Toast.LENGTH_SHORT).show()
         }
     }
 

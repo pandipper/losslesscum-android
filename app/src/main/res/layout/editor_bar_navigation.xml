@@ -10,9 +10,12 @@
     android:paddingEnd="4dp">
 
     <!--
-      Six entries, order: export, lock, subtitle, settings, home, snapshot.
+      Six entries, order: export, lock, subtitle, settings, home, merge.
       Undo/redo used to live here; they moved to the timeline row, which is also why this row can
       fit six items without captions.
+      The last slot was the snapshot button. Snapshots are still available from Settings' export
+      folder row, and the slot is now the merge mode toggle, which is the control the export flow
+      actually needs on the main surface.
     -->
     <ImageButton
         android:id="@+id/btnExport"
@@ -70,14 +73,14 @@
         app:tint="?attr/colorOnSurface"/>
 
     <ImageButton
-        android:id="@+id/btnSnapshot"
+        android:id="@+id/btnMerge"
         android:layout_width="0dp"
         android:layout_height="44dp"
         android:layout_weight="1"
-        android:src="@drawable/ic_camera_24"
+        android:src="@drawable/ic_merge_24"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/snapshot"
-        android:tooltipText="@string/snapshot"
+        android:contentDescription="@string/merge_mode"
+        android:tooltipText="@string/merge_mode"
         app:tint="?attr/colorOnSurface"/>
 
 </LinearLayout>

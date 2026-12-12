@@ -25,6 +25,8 @@ internal class SeekerRenderer(private val seeker: CustomVideoSeeker) {
         private const val VISUAL_FREEZE_FRAME_COLOR = 0xBB3F51B5.toInt() // Indigo
         private const val VISUAL_BLUR_QUALITY_COLOR = 0xBB9C27B0.toInt() // Purple
         private const val VISUAL_KEEP_PREVIEW_COLOR = 0x884CAF50.toInt() // Soft green for Keep mode
+        /** Cyan, matching the accent the merge button takes while it is active. */
+        private const val MERGE_BAND_COLOR = 0xE600C8FF.toInt()
         private const val PLAYHEAD_STROKE_WIDTH = 5f
         private const val KEYFRAME_STROKE_WIDTH = 2f
         private const val SELECTED_BORDER_WIDTH = 12f
@@ -99,6 +101,14 @@ internal class SeekerRenderer(private val seeker: CustomVideoSeeker) {
 
         /** Below this on-screen width the padlock would overlap the edge handles. */
         private const val LOCK_ICON_MIN_SEGMENT_WIDTH = 60f
+
+        /** Merge badge geometry, in pixels along the top edge of a grouped segment. */
+        private const val MERGE_BAND_TOP = 4f
+        private const val MERGE_BAND_HEIGHT = 26f
+        private const val MERGE_BAND_MIN_WIDTH = 24f
+        private const val MERGE_LABEL_MIN_WIDTH = 46f
+        private const val MERGE_LABEL_TEXT_SIZE = 20f
+        private const val MERGE_LABEL_BASELINE_INSET = 7f
     }
 
     private val segmentRect = RectF()
@@ -234,6 +244,18 @@ internal class SeekerRenderer(private val seeker: CustomVideoSeeker) {
         color = Color.WHITE
         strokeWidth = 4f
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(12f, 8f), 0f)
+    }
+
+    /** Solid band marking a segment that will be merged with its group. */
+    private val mergeBandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = MERGE_BAND_COLOR
+        style = Paint.Style.FILL
+    }
+
+    private val mergeLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.LEFT
+        isFakeBoldText = true
     }
 
     /**
@@ -555,7 +577,37 @@ internal class SeekerRenderer(private val seeker: CustomVideoSeeker) {
             if (isSelected) {
                 canvas.drawRect(segmentRect, selectedBorderPaint)
             }
+
+            // A merge group is drawn as a labelled band across the top of each member, so the
+            // grouping is visible without opening a dialog. Members of the same group share the
+            // label number; the band is what tells the user these cuts will leave as one file.
+            segment.mergeGroupId?.let { groupId ->
+                drawMergeGroupBand(canvas, startX, endX, groupId)
+            }
         }
+    }
+
+    /**
+     * Draws the merge badge for one segment: a filled strip along the top edge plus the group
+     * number.
+     *
+     * Kept to the top edge because the handles own the middle and the bottom is the waveform. The
+     * number is the group id, which is what the toolbar reports while collecting; a user who merges
+     * two separate sets sees 1 and 2 rather than an undifferentiated colour.
+     */
+    private fun drawMergeGroupBand(canvas: Canvas, startX: Float, endX: Float, groupId: Int) {
+        val width = endX - startX
+        if (width < MERGE_BAND_MIN_WIDTH) return
+        val top = MERGE_BAND_TOP
+        val bottom = top + MERGE_BAND_HEIGHT
+        canvas.drawRect(startX, top, endX, bottom, mergeBandPaint)
+
+        if (width < MERGE_LABEL_MIN_WIDTH) return
+        mergeLabelPaint.textSize = MERGE_LABEL_TEXT_SIZE
+        val label = groupId.toString()
+        val textWidth = mergeLabelPaint.measureText(label)
+        val centerX = (startX + endX) / 2f
+        canvas.drawText(label, centerX - textWidth / 2f, bottom - MERGE_LABEL_BASELINE_INSET, mergeLabelPaint)
     }
 
     /**

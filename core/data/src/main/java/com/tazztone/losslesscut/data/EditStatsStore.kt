@@ -44,6 +44,18 @@ class EditStatsStore @Inject constructor(
         mutex.withLock { EditStats.from(readAll()) }
     }
 
+    /**
+     * Deletes the whole history.
+     *
+     * Writes an empty list instead of deleting the file: the dashboard reads the same path, and an
+     * absent file and an empty one already mean the same thing to [loadStats], so writing keeps the
+     * recovery path (the temp-file rename in [writeAll]) in use rather than leaving a torn file
+     * behind if the process dies mid-clear.
+     */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        mutex.withLock { writeAll(emptyList()) }
+    }
+
     private fun readAll(): List<EditStatRecord> {
         val target = file
         if (!target.exists()) return emptyList()

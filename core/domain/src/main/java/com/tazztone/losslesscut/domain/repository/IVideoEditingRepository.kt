@@ -26,6 +26,14 @@ public interface IVideoEditingRepository {
     public fun finalizeVideo(uri: String)
     public fun finalizeAudio(uri: String)
     public suspend fun getFileName(uriString: String): String
+
+    /**
+     * Size of the document behind [uriString] in bytes, or 0 when the provider will not say.
+     *
+     * Only used for the "storage saved" statistic, so a provider that omits `COLUMN_SIZE` must
+     * degrade to 0 rather than fail the export that just succeeded.
+     */
+    public suspend fun getFileSize(uriString: String): Long
     public suspend fun executeLosslessCut(
         inputUri: String,
         outputUri: String,

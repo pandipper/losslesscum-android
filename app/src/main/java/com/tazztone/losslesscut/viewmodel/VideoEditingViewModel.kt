@@ -94,6 +94,21 @@ class VideoEditingViewModel @Inject constructor(
     private val _detectionPreviewRanges = MutableStateFlow<List<LongRange>>(emptyList())
     val detectionPreviewRanges: StateFlow<List<LongRange>> = _detectionPreviewRanges.asStateFlow()
 
+    /**
+     * Whether the timeline is collecting segments into a merge group.
+     *
+     * The merge button is a mode, not an action: entering it makes timeline taps select segments
+     * instead of seeking, and the second tap on the button closes the group. Exports then write one
+     * file per group, so the instruction "these cuts go out as one video" survives into the export
+     * without a dialog round-trip.
+     */
+    private val _mergeMode = MutableStateFlow(false)
+    val mergeMode: StateFlow<Boolean> = _mergeMode.asStateFlow()
+
+    /** Group the next timeline tap joins; allocated when merge mode is entered. */
+    private var activeMergeGroupId: Int = 0
+    private var nextMergeGroupId: Int = 1
+
     private val _visualDetectionProgress = MutableStateFlow<Pair<Int, Int>?>(null)
     val visualDetectionProgress: StateFlow<Pair<Int, Int>?> = _visualDetectionProgress.asStateFlow()
     val defaultVisualFrameStepFlow: Flow<Int> = preferences.defaultVisualFrameStepFlow
@@ -446,6 +461,52 @@ class VideoEditingViewModel @Inject constructor(
                 if (!editingSession.toggleSegmentLock(id)) return@withLock
                 markDirty()
                 updateStateInternal()
+            }
+        }
+    }
+
+    /**
+     * Enters or leaves merge-collection mode.
+     *
+     * Leaving the mode keeps the groups that were collected: the mode is a way of building the
+     * grouping, and clearing it on exit would make the second tap of the button throw away the
+     * selection the first tap started. [clearMergeGroups] is the explicit way to drop it.
+     *
+     * Returns the new state so the caller can update the button without waiting for the flow.
+     */
+    fun toggleMergeMode(): Boolean {
+        val next = !_mergeMode.value
+        _mergeMode.value = next
+        if (next) {
+            // A fresh group per entry, so a second merge session cannot silently absorb the
+            // segments collected the first time.
+            activeMergeGroupId = nextMergeGroupId++
+        }
+        viewModelScope.launch { updateStateInternal() }
+        return next
+    }
+
+    fun clearMergeGroups() {
+        viewModelScope.launch(ioDispatcher) {
+            stateMutex.withLock {
+                if (!editingSession.clearMergeGroups()) return@withLock
+                markDirty()
+                updateStateInternal()
+            }
+        }
+    }
+
+    /** Adds or removes one segment from the group being collected. */
+    fun toggleSegmentMergeGroup(id: UUID) {
+        if (!_mergeMode.value) return
+        viewModelScope.launch(ioDispatcher) {
+            stateMutex.withLock {
+                val groupId = activeMergeGroupId
+                val nowGrouped = editingSession.toggleSegmentMergeGroup(id, groupId) ?: return@withLock
+                markDirty()
+                updateStateInternal()
+                val message = if (nowGrouped) R.string.merge_group_added else R.string.merge_group_removed
+                _uiEvents.send(VideoEditingEvent.ShowToast(UiText.StringResource(message)))
             }
         }
     }
@@ -813,7 +874,9 @@ class VideoEditingViewModel @Inject constructor(
                 isPitchCorrectionEnabled = isPitchCorrectionEnabled,
                 currentState = _uiState.value,
                 isExporting = isExporting.get(),
-                subtitleName = activeSubtitle?.displayName
+                subtitleName = activeSubtitle?.displayName,
+                mergeMode = _mergeMode.value,
+                activeMergeGroupId = activeMergeGroupId
             )
         )
     }
@@ -977,8 +1040,16 @@ class VideoEditingViewModel @Inject constructor(
      * Appends one record per successful export, capturing how long the session ran and how much of
      * the source survived the cut. Export use case results carry file counts but not kept duration,
      * so the kept time is summed from the segments that were actually exported.
+     *
+     * The byte saving is measured, not inferred: the source size and the size of every written file
+     * are read back from the provider after the export succeeded. A provider that reports neither
+     * yields 0, and the dashboard leaves that session out of the storage total instead of adding a
+     * fabricated number.
      */
-    private suspend fun recordEditStat(settings: ExportSettings) {
+    private suspend fun recordEditStat(
+        settings: ExportSettings,
+        files: List<ExportUseCase.ExportedFile>
+    ) {
         val store = editStatsStore ?: return
         val clip = currentClips.getOrNull(selectedClipIndex) ?: return
         val keptSegments = clip.segments.filter {
@@ -987,43 +1058,58 @@ class VideoEditingViewModel @Inject constructor(
         if (keptSegments.isEmpty()) return
 
         val keptMs = keptSegments.sumOf { it.endMs - it.startMs }
+        val sourceBytes = runCatching { repository.getFileSize(clip.uri) }.getOrDefault(0L)
+        val outputBytes = files.sumOf { file ->
+            runCatching { repository.getFileSize(file.uri) }.getOrDefault(0L)
+        }
+        // Only claim a saving when both sides were actually measured; otherwise the difference is
+        // just the source size, which would read as "the export saved a whole video".
+        val bytesSaved = if (sourceBytes > 0L && outputBytes > 0L) {
+            (sourceBytes - outputBytes).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+
         store.record(
             com.tazztone.losslesscut.domain.model.EditStatRecord(
                 durationMs = clip.durationMs,
                 clipCount = keptSegments.size,
                 keptMs = keptMs,
                 openedAtMs = sessionOpenedAtMs,
-                exportedAtMs = System.currentTimeMillis()
+                exportedAtMs = System.currentTimeMillis(),
+                bytesSaved = bytesSaved
             )
         )
     }
 
     /**
-     * Writes the sliced subtitle next to the exported clip.
+     * Writes one subtitle sidecar per exported file, named after that file.
      *
-     * Only runs when a subtitle is attached. The ranges handed to the slicer are the same kept
-     * segments the muxer used, so cue offsets line up with the merged output rather than with the
-     * original recording.
+     * The previous version wrote a single `<clip>_sub.srt` no matter how many files the export
+     * produced, so a three-segment export left two clips without subtitles and the one sidecar
+     * described a timeline only the merged output had. Each file now gets its own `.srt` beside it,
+     * cut with exactly the ranges that went into that file, so name and content line up one to one.
      */
-    private suspend fun writeSubtitleSidecarIfNeeded(settings: ExportSettings) {
-        val entry = activeSubtitle ?: return
-        val clip = currentClips.getOrNull(selectedClipIndex) ?: return
-        val keptRanges = clip.segments
-            .filter { it.action == com.tazztone.losslesscut.domain.model.SegmentAction.KEEP }
-            .map { it.startMs..it.endMs }
-        if (keptRanges.isEmpty()) return
-
-        val content = buildSubtitleForExport(keptRanges) ?: return
-        // Name the sidecar after the clip so players pick it up by association.
-        val baseName = clip.fileName.substringBeforeLast('.')
-        val fileName = "${baseName}_sub.srt"
-        val written = runCatching {
-            exportSidecarWriter?.writeSubtitleSidecar(fileName, content)
-        }.getOrNull()
-        if (written != null) {
+    private suspend fun writeSubtitleSidecars(files: List<ExportUseCase.ExportedFile>) {
+        if (activeSubtitle == null) return
+        val writer = exportSidecarWriter ?: return
+        var written = 0
+        for (file in files) {
+            if (file.ranges.isEmpty()) continue
+            val cues = com.tazztone.losslesscut.domain.model.SrtCodec.sliceToRanges(
+                activeSubtitleCues, file.ranges
+            )
+            // An empty sidecar is still correct: that file simply has no dialogue. Writing it keeps
+            // the one-to-one naming intact, which is what a player relies on to pair them up.
+            val content = com.tazztone.losslesscut.domain.model.SrtCodec.serialize(cues)
+            val sidecarName = file.fileName.substringBeforeLast('.') + ".srt"
+            val uri = runCatching { writer.writeSubtitleSidecar(sidecarName, content) }.getOrNull()
+            if (uri != null) written++
+        }
+        if (written > 0) {
             _uiEvents.send(
                 VideoEditingEvent.ShowToast(
-                    UiText.StringResource(R.string.subtitle_export_done, fileName)
+                    UiText.StringResource(R.string.subtitle_export_done_count, written)
                 )
             )
         }
@@ -1146,25 +1232,16 @@ class VideoEditingViewModel @Inject constructor(
                             )
                         }
                         is ExportUseCase.Result.Success -> {
-                            recordEditStat(settings)
-                            writeSubtitleSidecarIfNeeded(settings)
-                            // The location text is only correct while the default MediaStore path is
-                            // in use. Since the working-folder grant now adopts `<working>/output`
-                            // automatically, a hardcoded "Movies/LosslessCut" would be a lie in the
-                            // common case, so the custom-folder variant just names the folder.
-                            val customFolder = runCatching {
-                                preferences.customOutputUriFlow.first()
-                            }.getOrNull()
-                            val successMessage = if (customFolder != null) {
-                                UiText.StringResource(
-                                    R.string.export_success_custom_folder,
-                                    result.count,
-                                    customFolder.substringAfterLast('/').ifBlank { customFolder }
+                            recordEditStat(settings, result.files)
+                            writeSubtitleSidecars(result.files)
+                            // One line, no path. The export destination is chosen once in Settings
+                            // and has not changed since; repeating it after every export is noise,
+                            // and the editor is left for the home screen right after this.
+                            _uiEvents.send(
+                                VideoEditingEvent.ShowToast(
+                                    UiText.StringResource(R.string.export_done)
                                 )
-                            } else {
-                                UiText.StringResource(R.string.export_success, result.count)
-                            }
-                            _uiEvents.send(VideoEditingEvent.ShowToast(successMessage))
+                            )
                             _uiEvents.send(
                                 VideoEditingEvent.ExportComplete(
                                     success = true,

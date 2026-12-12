@@ -123,6 +123,10 @@ class VideoEditingRepositoryImpl @Inject constructor(
         storageUtils.finalizeAudio(Uri.parse(uri))
     }
 
+    override suspend fun getFileSize(uriString: String): Long = withContext(ioDispatcher) {
+        storageUtils.getFileSize(Uri.parse(uriString))
+    }
+
     override suspend fun getFileName(uriString: String): String {
         return storageUtils.getFileName(Uri.parse(uriString))
     }

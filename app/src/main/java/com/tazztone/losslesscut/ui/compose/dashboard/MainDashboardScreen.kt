@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +79,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -121,6 +125,7 @@ fun MainDashboardScreen(
     onBrowseFiles: () -> Unit = {},
     editStats: com.tazztone.losslesscut.domain.model.EditStats =
         com.tazztone.losslesscut.domain.model.EditStats(),
+    onClearStats: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val backgroundBrush = Brush.verticalGradient(
@@ -232,7 +237,7 @@ fun MainDashboardScreen(
                             workingDirectoryName = workingDirectoryName,
                             onPickFolder = onPickFolder
                         )
-                        EditStatsCard(stats = editStats)
+                        EditStatsCard(stats = editStats, onClearStats = onClearStats)
                         SupportedFormatsFooter()
                     }
 
@@ -270,7 +275,7 @@ fun MainDashboardScreen(
                     }
 
                     item(key = "stats_card") {
-                        EditStatsCard(stats = editStats)
+                        EditStatsCard(stats = editStats, onClearStats = onClearStats)
                     }
 
                     item(key = "formats_explanation") {
@@ -576,17 +581,25 @@ private fun HeroActionCard(
 }
 
 /**
- * Dashboard statistics: three switchable views over the recorded edit history.
+ * Dashboard statistics: headline averages, two lifetime totals, and the distribution charts.
  *
- * Only one chart shows at a time to keep the home screen calm. The detail view is intentionally
- * omitted for now — the trend numbers are the useful part, and a full-screen chart page would need
- * substantially more data than a few sessions can provide.
+ * The two lifetime figures ("time saved by cutting", "storage saved") are cumulative and are shown
+ * as numbers only — a chart of two running totals would say nothing that the number does not, and
+ * the section is already dense. They are what the user actually gets out of the app: material that
+ * no longer has to be watched or stored.
+ *
+ * The reset control is the circular-arrow icon in the header. It is long-press only, deliberately:
+ * clearing the history is destructive and unrecoverable, and a single tap in the corner of a stats
+ * card is exactly the kind of target a thumb hits by accident.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EditStatsCard(
     stats: com.tazztone.losslesscut.domain.model.EditStats,
+    onClearStats: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -594,7 +607,38 @@ private fun EditStatsCard(
         border = BorderStroke(1.dp, Color(0xFF1E2536))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.stats_session_count, stats.sessionCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                // Always present, even with no data: the icon is the only place the reset lives,
+                // and having it appear and disappear would be worse than having it do nothing.
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_remux_24),
+                    contentDescription = stringResource(R.string.stats_clear_data),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onClearStats()
+                            }
+                        )
+                        .padding(4.dp)
+                )
+            }
+
             if (stats.sessionCount == 0) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.stats_empty),
                     style = MaterialTheme.typography.bodySmall,
@@ -602,6 +646,8 @@ private fun EditStatsCard(
                 )
                 return@Column
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             // All three figures are visible at once. The old version hid two of them behind
             // filter chips, which meant the dashboard usually showed nothing useful until the
@@ -623,6 +669,28 @@ private fun EditStatsCard(
                 StatFigure(
                     value = formatEditDuration(stats.averageEditingMs),
                     caption = stringResource(R.string.stats_duration_caption),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = Color(0xFF1E2536))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Lifetime totals. Summed over every recorded session, not averaged: "you have cut
+            // 3 hours out of your footage" only means something as a running total.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatFigure(
+                    value = formatSavedDuration(stats.totalTrimmedMs),
+                    caption = stringResource(R.string.stats_time_saved_caption),
+                    modifier = Modifier.weight(1f)
+                )
+                StatFigure(
+                    value = formatSavedBytes(stats.totalBytesSaved),
+                    caption = stringResource(R.string.stats_storage_saved_caption),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -682,14 +750,47 @@ private fun EditStatsCard(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.stats_session_count, stats.sessionCount),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
+    }
+}
+
+/**
+ * Formats a cumulative trimmed duration as minutes, or hours and minutes past an hour.
+ *
+ * Minutes are the unit because that is the scale the number lives at: single seconds of removed
+ * footage are noise next to the seconds of source, and a value under a minute would read as "0".
+ */
+@Composable
+private fun formatSavedDuration(ms: Long): String {
+    val totalMinutes = ms / 60_000L
+    return if (totalMinutes < 60L) {
+        stringResource(R.string.stats_time_saved_value, totalMinutes.toInt())
+    } else {
+        stringResource(
+            R.string.stats_time_saved_value_hours,
+            (totalMinutes / 60).toInt(),
+            (totalMinutes % 60).toInt()
+        )
+    }
+}
+
+/**
+ * Formats a cumulative byte saving as GB past a gigabyte and MB below it.
+ *
+ * A single decimal place: at tens of gigabytes the second decimal is noise, and at a few hundred
+ * megabytes one decimal is what distinguishes 0.3 GB from 0.4 GB.
+ */
+@Composable
+private fun formatSavedBytes(bytes: Long): String {
+    val gb = bytes / 1024.0 / 1024.0 / 1024.0
+    return if (gb >= 1.0) {
+        stringResource(R.string.stats_storage_saved_value, String.format(Locale.ROOT, "%.1f", gb))
+    } else {
+        val mb = bytes / 1024.0 / 1024.0
+        stringResource(
+            R.string.stats_storage_saved_value_mb,
+            String.format(Locale.ROOT, "%.0f", mb)
+        )
     }
 }
 

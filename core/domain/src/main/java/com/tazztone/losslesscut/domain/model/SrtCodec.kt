@@ -80,6 +80,17 @@ public object SrtCodec {
         return out
     }
 
+    /**
+     * Slices [cues] for one single-range output, rebasing the cue times onto that file's timeline.
+     *
+     * A per-segment export starts at 00:00 in the output file, so every cue has to lose the
+     * segment's own start offset. This is the same arithmetic [sliceToRanges] does for a one-element
+     * range list, kept separate because the per-file sidecar case is what the export now writes and
+     * a single-range helper makes the intent at the call site unambiguous.
+     */
+    public fun sliceToRange(cues: List<SrtCue>, range: LongRange): List<SrtCue> =
+        sliceToRanges(cues, listOf(range))
+
     public fun serialize(cues: List<SrtCue>): String {
         val builder = StringBuilder()
         cues.forEachIndexed { index, cue ->

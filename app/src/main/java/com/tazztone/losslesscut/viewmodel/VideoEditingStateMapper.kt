@@ -17,7 +17,9 @@ public data class MapStateInput(
     val isPitchCorrectionEnabled: Boolean,
     val currentState: VideoEditingUiState,
     val isExporting: Boolean = false,
-    val subtitleName: String? = null
+    val subtitleName: String? = null,
+    val mergeMode: Boolean = false,
+    val activeMergeGroupId: Int = 0
 )
 
 public object VideoEditingStateMapper {
@@ -61,7 +63,12 @@ public object VideoEditingStateMapper {
             selectedAudioTrackIndex = input.selectedAudioTrackIndex,
             playbackSpeed = input.playbackSpeed,
             isPitchCorrectionEnabled = input.isPitchCorrectionEnabled,
-            subtitleName = input.subtitleName
+            subtitleName = input.subtitleName,
+            mergeMode = input.mergeMode,
+            mergeGroupSegmentCount = clip.segments.count {
+                it.action == com.tazztone.losslesscut.domain.model.SegmentAction.KEEP &&
+                    it.mergeGroupId == input.activeMergeGroupId
+            }
         )
     }
 }

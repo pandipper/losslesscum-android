@@ -8,9 +8,10 @@
     android:gravity="center">
 
     <!--
-      Six entries, top to bottom: export, lock, subtitle, settings, home, snapshot.
+      Six entries, top to bottom: export, lock, subtitle, settings, home, merge.
       Undo/redo were removed here because they now sit on the timeline row; the slot is filled by
       the audio-track entry on the right sidebar instead.
+      The last slot was the snapshot button, replaced by the merge mode toggle.
     -->
     <ImageButton
         android:id="@+id/btnExport"
@@ -68,14 +69,14 @@
         app:tint="?attr/colorOnSurface"/>
 
     <ImageButton
-        android:id="@+id/btnSnapshot"
+        android:id="@+id/btnMerge"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:src="@drawable/ic_camera_24"
+        android:src="@drawable/ic_merge_24"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/snapshot"
-        android:tooltipText="@string/snapshot"
+        android:contentDescription="@string/merge_mode"
+        android:tooltipText="@string/merge_mode"
         app:tint="?attr/colorOnSurface"/>
 
 </LinearLayout>

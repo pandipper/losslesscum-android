@@ -31,7 +31,11 @@ public sealed class VideoEditingUiState {
          * Subtitle selected for this session, or null for none. Only the display name is kept in
          * state; the parsed cues live in the ViewModel so undo/redo snapshots stay small.
          */
-        val subtitleName: String? = null
+        val subtitleName: String? = null,
+        /** True while timeline taps add segments to a merge group instead of seeking. */
+        val mergeMode: Boolean = false,
+        /** How many segments the group currently being collected holds. */
+        val mergeGroupSegmentCount: Int = 0
     ) : VideoEditingUiState() {
         public val isPlaylistVisible: Boolean get() = clips.size > 1
     }

@@ -66,7 +66,7 @@
     <string name="combined_output">Combined result</string>
     <string name="combined_output_description">Merge all kept ranges across loaded clips into one MP4/M4A file.</string>
     <string name="separate_output">Separate files</string>
-    <string name="separate_output_description">Export each kept range from the selected clip as an individual MP4/M4A file.</string>
+    <string name="separate_output_description">Write one file per kept range. Ranges merged into a group are written together as one file.</string>
     <string name="rotation_metadata_section">ORIENTATION</string>
     <string name="rotation_metadata_label">Set orientation</string>
     <string name="rotation_metadata_description">Sets the exported video orientation.</string>
@@ -394,4 +394,26 @@
     <string name="stats_chart_recent_segments">Segments per export (recent)</string>
     <string name="stats_chart_source_length">Source length (biggest first)</string>
     <string name="stats_chart_hourly">Exports by hour of day</string>
+
+    <!-- Merge mode -->
+    <string name="merge_mode">Merge segments</string>
+    <string name="merge_mode_hint">Tap segments to add them to the merge</string>
+    <string name="merge_group_added">Added to merge</string>
+    <string name="merge_group_removed">Removed from merge</string>
+    <string name="merge_group_count">%1$d selected · tap again to finish</string>
+    <string name="merge_clear">Clear merge selection</string>
+
+    <!-- Export result and statistics -->
+    <string name="export_done">Export complete</string>
+    <string name="subtitle_export_done_count">Subtitles saved: %1$d file(s)</string>
+    <string name="stats_time_saved_caption">Time saved by cutting</string>
+    <string name="stats_storage_saved_caption">Storage saved</string>
+    <string name="stats_time_saved_value">%1$d min</string>
+    <string name="stats_time_saved_value_hours">%1$d h %2$d min</string>
+    <string name="stats_storage_saved_value">%1$s GB</string>
+    <string name="stats_storage_saved_value_mb">%1$s MB</string>
+    <string name="stats_clear_data">Clear statistics</string>
+    <string name="stats_clear_confirm_title">Clear statistics?</string>
+    <string name="stats_clear_confirm_message">All recorded sessions, saved time and saved storage will be deleted. This cannot be undone.</string>
+    <string name="stats_cleared">Statistics cleared</string>
 </resources>

@@ -12,7 +12,7 @@ LosslessCum：Android 无损视频剪辑/合并 App。`applicationId` 是 `com.p
 - JDK 21：`D:\Android\jdk\jdk-21.0.13.1+2`；JDK 17：`D:\Android\jdk17\jdk-17.0.21.1+2`。
 - Android SDK 36：`D:\Android\sdk`；Gradle 缓存：`D:\Android\gradle-home`；产物输出：`D:\Android\out`。
 - `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`、`GRADLE_USER_HOME` **没有持久化**。每次新终端先 `. .\scripts\dev-scripts\env.ps1`（UTF-8 BOM + CRLF）。
-- 8 GB 内存：Gradle 必须 `--max-workers=1 --no-daemon`，不要并发编译，编译时不要开浏览器/重型进程。
+- 物理内存 8 GB 是硬上限，但可用量会变：跑 Gradle/KSP、打包、批量任务前先实测 `Get-CimInstance Win32_OperatingSystem` 的 `FreePhysicalMemory`。可用内存低于约 1.5 GB 或任务会吃掉大半余量时，先提示用户关闭占内存的进程（Edge、飞书、Node、IDE 等），确认后再启动。常规仍用 `--max-workers=1 --no-daemon`，不要并发编译。
 - BIOS 中 VT-x 关闭：没有 WSL2 / Hyper-V / Docker / Android 模拟器。不要推荐这些方案。
 - adb/fastboot 在 `D:\Android\sdk\platform-tools\`，不在 PATH；当前 `adb devices` 无设备连接。需要真机验证时先确认 USB 调试和连接，不能假设设备在线。
 - `gradle.properties` 已按本机改过：`-Xmx2048m`、`parallel=false`、`caching=false`、`configuration-cache=false`，别改回去。`docs/build-tooling.md` 里的 `true` 是上游默认，不代表本机。

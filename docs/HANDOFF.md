@@ -70,7 +70,7 @@ Set-Location 'D:\Android\work\losslesscut-zh'
 
 ### 本机硬约束
 
-- **8 GB 内存**，编译时别同时开浏览器。`--max-workers=1` 必须保留，否则 KSP 会 OOM/挂起。
+- **物理内存 8 GB 是硬上限，可用量会变**：跑 Gradle/KSP 前先实测 `Get-CimInstance Win32_OperatingSystem` 的 `FreePhysicalMemory`；低于约 1.5 GB 或任务会吃掉大半余量时，先提示用户关闭占内存的进程（Edge、飞书、Node、IDE 等），确认后再启动。`--max-workers=1` 仍必须保留，否则 KSP 可能 OOM/挂起。
 - **`gradle.properties` 已被改过**：`-Xmx2048m`、`parallel=false`、`caching=false`、`configuration-cache=false`。别改回去。`docs/build-tooling.md` 里写的 `true` 是上游默认，已被本机覆盖。
 - `settings.gradle.kts` 已加**阿里云镜像**。**这是必需的**：`dl.google.com/dl/android/maven2` 在本机不可用，KSP 会假死。别删镜像。
 - `gradle/wrapper/gradle-wrapper.properties` 的 `distributionUrl` 指向本地 `file:///D:/Android/dl/gradle-9.2.1-bin.zip`（官方源 24 KB/s，腾讯镜像 7 MB/s，SHA256 已核对一致）。

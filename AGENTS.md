@@ -1,24 +1,95 @@
-## Verification
+# 项目约定（给 AI 编码代理）
 
-- Run `GRADLE_USER_HOME=/tmp/lossless-cut-gradle ./scripts/dev-scripts/project-verify.sh`; if Gradle reports a read-only cache/lock or unusable wildcard IP, rerun with approved escalation.
-- Run `GRADLE_USER_HOME=/tmp/lossless-cut-gradle ./scripts/dev-scripts/gradle-test.sh <module> "*"`; keep the quoted wildcard (`:core:domain` uses `:test`, Android modules use `:testDebugUnitTest`).
+本文件是本项目对 AI 代理的约束。改动代码前先读完。环境、现状、构建命令、验收标准的权威说明在 [docs/HANDOFF.md](docs/HANDOFF.md)。
 
-## Architecture and Storage
+## 这是什么
 
-- Access user/shared media only through SAF or `ContentResolver`; `java.io.File` is allowed only for app-private storage such as cache data.
-- Keep `:engine` behind Hilt and `:core:domain` interfaces (`:app` uses `runtimeOnly(:engine)`); keep `:core:domain` pure JVM with no AndroidX or Hilt imports.
-- Keep Compose under `:app/ui/compose/**`; do not use Compose for custom views or timeline rendering.
+LosslessCum：Android 无损视频剪辑/合并 App。`applicationId` 是 `com.pandipper.losslesscut`，源码 package/namespace 仍是 `com.tazztone.losslesscut`（有意不改）。仓库在 `D:\Android\work\losslesscut-zh`，默认分支 `master`。
 
-## Runtime and Tests
+## 环境（本机 Windows）
 
-- Serialize `MediaExtractor`/`MediaMuxer` work on the dedicated single-threaded engine dispatcher; rethrow `CancellationException` before generic catches and call `ensureActive()` in loops.
-- Put native engine instrumented tests under `:engine/src/androidTest`; catch `UnsupportedOperationException` when finalizing `IS_PENDING=0` for SAF or FileProvider URIs.
-- For instrumented UI/screenshot tests, wake device with `KEYCODE_WAKEUP` / `wm dismiss-keyguard` and keep screen active (`stay_on_while_plugged_in 7`); capture display via `screencap -p` to shared storage (`/sdcard/Download/`).
-- `UiAutomation.executeShellCommand()` executes `execvp` directly without a shell interpreter; avoid compound operators (`&&`, `||`, pipes) or wrap with `sh -c "..."`.
+- 工程、JDK、SDK、Gradle 缓存都在 `D:\Android\`，不要往 C: 堆大文件。
+- JDK 21：`D:\Android\jdk\jdk-21.0.13.1+2`；JDK 17：`D:\Android\jdk17\jdk-17.0.21.1+2`。
+- Android SDK 36：`D:\Android\sdk`；Gradle 缓存：`D:\Android\gradle-home`；产物输出：`D:\Android\out`。
+- `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`、`GRADLE_USER_HOME` **没有持久化**。每次新终端先 `. .\scripts\dev-scripts\env.ps1`（UTF-8 BOM + CRLF）。
+- 8 GB 内存：Gradle 必须 `--max-workers=1 --no-daemon`，不要并发编译，编译时不要开浏览器/重型进程。
+- BIOS 中 VT-x 关闭：没有 WSL2 / Hyper-V / Docker / Android 模拟器。不要推荐这些方案。
+- adb/fastboot 在 `D:\Android\sdk\platform-tools\`，不在 PATH；当前 `adb devices` 无设备连接。需要真机验证时先确认 USB 调试和连接，不能假设设备在线。
+- `gradle.properties` 已按本机改过：`-Xmx2048m`、`parallel=false`、`caching=false`、`configuration-cache=false`，别改回去。`docs/build-tooling.md` 里的 `true` 是上游默认，不代表本机。
+- `settings.gradle.kts` 的阿里云镜像是必需的，别删。
+- wrapper 的 `distributionUrl` 指向本地 `file:///D:/Android/dl/gradle-9.2.1-bin.zip`。
 
-## Environment and Changes
+## 验证
 
-- Verify actual files under `com/tazztone/losslesscut` with `rg` before editing; inspect `git status` before staging, and rerun `git add`/`git commit` with approved escalation if `.git/index.lock` is read-only.
-- When adding or editing UI string keys in `values/strings.xml`, always add matching German translations in `values-de/strings.xml` to avoid Android Lint `MissingTranslation` failures.
-- If data class signatures change and Gradle reports synthetic constructor `NoSuchMethodError` in tests, run `./scripts/dev-scripts/project-clean.sh --all` to wipe stale persistent bytecode cache. Same remedy when release-only Kotlin compile reports phantom `Unresolved reference` errors that a `./gradlew :app:compileReleaseKotlin --rerun-tasks` recompile clears.
-- Run `./scripts/dev-scripts/generate-screenshots.sh` for documentation screenshots; AGP uninstalls target packages on test completion, which the script automatically restores.
+```powershell
+. .\scripts\dev-scripts\env.ps1
+Set-Location 'D:\Android\work\losslesscut-zh'
+
+# 编译
+.\gradlew.bat --no-daemon --console=plain --max-workers=1 ':app:compileDebugKotlin'
+
+# 全量单测
+.\gradlew.bat --no-daemon --console=plain --max-workers=1 `
+  ':engine:test' ':core:domain:test' ':core:data:testDebugUnitTest' ':app:testDebugUnitTest'
+
+# 打包（版本号按需改）
+.\gradlew.bat --no-daemon --console=plain --max-workers=1 `
+  '-PversionName=v261215-r7' '-PversionCode=7' ':app:assembleDebug'
+```
+
+- 当前基线：**600 个单测**（engine 92 / core:domain 187 / core:data 39 / app 282）；三语 **398 条 string + 1 条 plurals**；lint 最近一次 **0 errors / 240 warnings / 1 hint**。
+- 单测结果看各模块 `build/test-results/**/TEST-*.xml`，不要只看控制台。
+- 仓库里的 `scripts/dev-scripts/project-verify.sh` / `gradle-test.sh` 是上游 Bash 脚本，默认 `GRADLE_USER_HOME=/tmp/lossless-cut-gradle`，**不适合本机**。用上面的 `gradlew.bat` 命令；需要跑脚本时显式设 `GRADLE_USER_HOME=D:\Android\gradle-home`。
+- 无设备连接时：改完只能编译+单测验证，真机手感必须说明由用户自测。
+
+## 架构与存储
+
+- 用户/共享媒体只走 SAF 或 `ContentResolver`；`java.io.File` 只允许应用私有存储（如缓存）。
+- `:engine` 通过 Hilt 和 `:core:domain` 接口暴露（`:app` 用 `runtimeOnly(:engine)`）；`:core:domain` 保持纯 JVM，不 import AndroidX 或 Hilt。
+- Compose 只允许在 `:app/ui/compose/**`；自定义 View 和时间轴不用 Compose。
+- `:core:domain` 开了 `-Xexplicit-api=strict`，public 类/方法要显式写 `public`。
+
+## 运行时与测试
+
+- `MediaExtractor` / `MediaMuxer` 工作串行在专用单线程 engine dispatcher 上；在泛型 catch 前重抛 `CancellationException`，循环里调 `ensureActive()`。
+- 原生引擎的 instrumented 测试放 `:engine/src/androidTest`；SAF / FileProvider URI 的 `IS_PENDING=0` finalize 要捕获 `UnsupportedOperationException`。
+- instrumented UI / 截图测试需要真机；当前无设备连接，不要把它们当成本地必跑项。
+- `UiAutomation.executeShellCommand()` 直接 `execvp`，没有 shell 解释器；避免 `&&`、`||`、管道，或包一层 `sh -c "..."`。
+
+## 改动规则
+
+- 改代码前先读 [docs/HANDOFF.md](docs/HANDOFF.md) 和本文件；不要凭记忆猜路径、版本或命令。
+- 环境、版本、路径、测试数以**当场检测结果**为准；不确定就标注“未验证”，不要猜。
+- 改 UI 字符串必须同步 `values` / `values-de` / `values-zh-rCN` 三份；否则 `lintDebug` 会报 `MissingTranslation`。
+- 删按钮、改布局要全局搜引用；`layout` 与 `layout-land` 的 view id 集合必须一致。
+- 改数据类签名后若出现 synthetic constructor `NoSuchMethodError`，可跑 `./scripts/dev-scripts/project-clean.sh --all`；但该脚本是 Bash，本机先确认能跑。
+- 提交前看 `git status`，只暂存本次改动；不要顺手提交 `build/`、`.gradle/`、APK、日志或本机路径。
+- 不要整体重写 import 或大段文件；用逐条 `edit`，改完先编译。
+- 不 push、不发布 release、不改包名/版本号，除非用户明确要求。
+
+## 协作方式（探索 / 开发）
+
+- 用户说“先探索”“只调研”“比较方案”时：**只读**，不改代码、不改配置、不写项目决策。结论回对话，由用户拍板后再进入开发。
+- 开发状态下允许追加要求、纠正方向、调整优先级；一次只做当前确认的范围。
+- 大改动先给简短计划（改哪些文件、怎么验证、风险），再动手。
+- 报错要讲根因和证据，不只说“已修复”。
+
+## 主 agent + 子 agent
+
+默认由主 agent（`lead`）直接做，不强制委托。只在以下两类使用子 agent：
+
+1. **只读调研**：查库/查资料/读长日志/比较方案。子 agent 必须只读，返回“结论 + 证据路径 + 未验证项”。
+2. **独立审查**：一个子 agent 查是否符合项目规范，另一个查是否满足本次需求；主 agent 汇总，不合并两轴结论。
+
+规则：
+
+- 同一仓库的写操作不要并发；需要并行写时先隔离（分支/worktree），否则串行。
+- 同一时间只允许一个 Gradle/构建任务；子 agent 不得并发编译。
+- 子 agent 任务必须写清输入路径、输出格式、禁止修改的文件；主 agent 负责最终 diff 审查和验证。
+- 需要完整对话上下文的连续修改留在主对话；独立问题用 `subagent`，需要继承历史的用 `subagent_fork`。
+
+## 项目 skills
+
+- `.agents/skills/grilling/SKILL.md`：需求/设计追问，先对齐再动手。
+- `.agents/skills/diagnosing-bugs/SKILL.md`：疑难 bug 的诊断循环，先建立可复现的反馈回路。
+- 两者改编自 [mattpocock/skills](https://github.com/mattpocock/skills)（MIT），已按本机 Windows/无设备环境改写。用之前先读对应的 `SKILL.md`。

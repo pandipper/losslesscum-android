@@ -26,6 +26,19 @@ This document tracks the current stable toolchain and dependency matrix for Loss
 | `org.gradle.caching` | `true` | **Optimized** |
 | `-Xshare:off` | enabled | Noise reduction (OpenJDK CDS warnings) |
 
+## Local overrides on this machine
+
+The values above describe the upstream defaults. This checkout's `gradle.properties`
+overrides the Gradle flags for an 8 GB RAM machine:
+
+- `org.gradle.configuration-cache=false`
+- `org.gradle.parallel=false`
+- `org.gradle.caching=false`
+- `org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m ...`
+
+Do not change them back to `true`. Also see `docs/HANDOFF.md` for the local JDK/SDK paths,
+the required `--max-workers=1 --no-daemon` flags, and the Aliyun repository mirrors.
+
 ## Key Dependency Axes
 
 | Axis | Version | Last Verified |

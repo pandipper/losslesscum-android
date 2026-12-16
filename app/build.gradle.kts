@@ -128,9 +128,6 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    // Charts on the dashboard: Vico's M3 Compose module draws the bar/line/column figures that
-    // would otherwise be a lot of hand-rolled Canvas code.
-    implementation(libs.vico.compose.m3)
 
     // Media3
     implementation(libs.media3.exoplayer)

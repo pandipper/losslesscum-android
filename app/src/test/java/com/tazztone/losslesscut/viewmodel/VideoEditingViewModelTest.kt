@@ -36,7 +36,6 @@ public class VideoEditingViewModelTest {
     
     // Mocked for side-effects
     private val mockExportUseCase = mockk<ExportUseCase>(relaxed = true)
-    private val mockSnapUseCase = mockk<ExtractSnapshotUseCase>(relaxed = true)
     private val mockSessionUseCase = mockk<SessionUseCase>(relaxed = true)
     private val mockSegmentDetector = mockk<SegmentDetectorUseCase>(relaxed = true)
 
@@ -58,7 +57,6 @@ public class VideoEditingViewModelTest {
     private fun createUseCases() = VideoEditingUseCases(
         clipUseCase,
         mockExportUseCase,
-        mockSnapUseCase,
         silenceUseCase,
         mockSessionUseCase,
         mockSegmentDetector

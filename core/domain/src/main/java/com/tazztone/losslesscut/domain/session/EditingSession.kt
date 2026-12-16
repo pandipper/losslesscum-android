@@ -46,6 +46,16 @@ public class EditingSession(
     public val currentSnapshot: EditingSessionState
         get() = _state.value
 
+    /**
+     * Editing steps currently held in the undo/redo history.
+     *
+     * Undo and redo move an entry between the two stacks rather than deleting it, so their sum is
+     * the number of distinct edits the session has made. Capped by [historyLimit]: older steps drop
+     * off the front of the stack, which is accepted for a dashboard number.
+     */
+    public val historyDepth: Int
+        get() = undoStack.size + redoStack.size
+
     public fun setClips(clips: List<MediaClip>, selectedIndex: Int = 0) {
         undoStack.clear()
         redoStack.clear()

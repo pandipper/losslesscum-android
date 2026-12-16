@@ -17,13 +17,11 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val undoLimit: Int = 30,
-    val snapshotFormat: String = "JPEG",
-    val jpgQuality: Int = 95,
     val customOutputUri: String? = null,
     val accentColor: String = "cyan",
     val autoExtractWaveforms: Boolean = true,
     val visualFrameStep: Int = 5,
-    val cacheCapacityMB: Int = 250,
+    val cacheCapacityMB: Int = 1000,
     val cacheRetentionDays: Int = 30,
     val cacheUsageBytes: Long = 0L,
     val language: String = "system",
@@ -50,8 +48,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 preferences.undoLimitFlow,
-                preferences.snapshotFormatFlow,
-                preferences.jpgQualityFlow,
                 preferences.customOutputUriFlow,
                 preferences.accentColorFlow,
                 preferences.autoExtractWaveformsFlow,
@@ -62,8 +58,6 @@ class SettingsViewModel @Inject constructor(
                 preferences.deleteOriginalAfterExportFlow
             ) { args ->
                 val undoLimit = args[INDEX_UNDO_LIMIT] as Int
-                val snapshotFormat = args[INDEX_SNAPSHOT_FORMAT] as String
-                val jpgQuality = args[INDEX_JPG_QUALITY] as Int
                 val customOutputUri = args[INDEX_CUSTOM_OUTPUT_URI] as String?
                 val accentColor = args[INDEX_ACCENT_COLOR] as String
                 val autoExtractWaveforms = args[INDEX_AUTO_EXTRACT_WAVEFORMS] as Boolean
@@ -75,8 +69,6 @@ class SettingsViewModel @Inject constructor(
 
                 _uiState.value.copy(
                     undoLimit = undoLimit,
-                    snapshotFormat = snapshotFormat,
-                    jpgQuality = jpgQuality,
                     customOutputUri = customOutputUri,
                     accentColor = accentColor,
                     autoExtractWaveforms = autoExtractWaveforms,
@@ -91,15 +83,16 @@ class SettingsViewModel @Inject constructor(
             }
         }
 
-        // Orientation is watched separately: combine() caps at eleven flows and the main one is
-        // already full, so it cannot ride along without dropping another setting.
+        // Orientation is watched separately: it changes from the editor's rotate button as well as
+        // from this screen, and keeping it out of the main combine keeps that block under its flow
+        // limit.
         viewModelScope.launch {
             preferences.defaultOrientationFlow.collect { orientation ->
                 _uiState.update { it.copy(defaultOrientation = orientation) }
             }
         }
 
-        // Same reason as orientation: the eleven-flow combine() is full.
+        // Same reason as orientation.
         viewModelScope.launch {
             preferences.archiveAfterExportFlow.collect { archive ->
                 _uiState.update { it.copy(archiveAfterExport = archive) }
@@ -179,18 +172,6 @@ class SettingsViewModel @Inject constructor(
     fun setUndoLimit(limit: Int) {
         viewModelScope.launch(ioDispatcher) {
             preferences.setUndoLimit(limit)
-        }
-    }
-
-    fun setSnapshotFormat(isJpeg: Boolean) {
-        viewModelScope.launch(ioDispatcher) {
-            preferences.setSnapshotFormat(if (isJpeg) "JPEG" else "PNG")
-        }
-    }
-
-    fun setJpgQuality(quality: Int) {
-        viewModelScope.launch(ioDispatcher) {
-            preferences.setJpgQuality(quality)
         }
     }
 
@@ -275,15 +256,13 @@ class SettingsViewModel @Inject constructor(
 
     companion object {
         private const val INDEX_UNDO_LIMIT = 0
-        private const val INDEX_SNAPSHOT_FORMAT = 1
-        private const val INDEX_JPG_QUALITY = 2
-        private const val INDEX_CUSTOM_OUTPUT_URI = 3
-        private const val INDEX_ACCENT_COLOR = 4
-        private const val INDEX_AUTO_EXTRACT_WAVEFORMS = 5
-        private const val INDEX_VISUAL_FRAME_STEP = 6
-        private const val INDEX_CACHE_CAPACITY_MB = 7
-        private const val INDEX_CACHE_RETENTION_DAYS = 8
-        private const val INDEX_LANGUAGE = 9
-        private const val INDEX_DELETE_ORIGINAL_AFTER_EXPORT = 10
+        private const val INDEX_CUSTOM_OUTPUT_URI = 1
+        private const val INDEX_ACCENT_COLOR = 2
+        private const val INDEX_AUTO_EXTRACT_WAVEFORMS = 3
+        private const val INDEX_VISUAL_FRAME_STEP = 4
+        private const val INDEX_CACHE_CAPACITY_MB = 5
+        private const val INDEX_CACHE_RETENTION_DAYS = 6
+        private const val INDEX_LANGUAGE = 7
+        private const val INDEX_DELETE_ORIGINAL_AFTER_EXPORT = 8
     }
 }

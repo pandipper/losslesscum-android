@@ -46,15 +46,12 @@
     <string name="snap">Einrasten</string>
     <string name="undo">Rückgängig</string>
     <string name="discard_segment">Segment löschen</string>
-    <string name="snapshot">Snapshot</string>
     <string name="rotate">Drehen</string>
     <string name="duration_format">%1$s / %2$s</string>
     <string name="snap_mode_on">Einrasten EIN</string>
     <string name="snap_mode_off">Einrasten AUS</string>
     <string name="invalid_video_uri">Ungültige Medien-URI</string>
     <string name="export_rotation_offset">Export-Drehung: %1$d°</string>
-    <string name="snapshot_saved">Snapshot gespeichert: %1$s</string>
-    <string name="snapshot_failed">Snapshot fehlgeschlagen</string>
     <string name="delete_original_after_export">Originalen Clip nach dem Export löschen</string>
     <string name="delete_original_after_export_desc">Eingabemedien nach erfolgreichem Export dauerhaft entfernen</string>
     <string name="original_clip_deleted">Originalclip in den Papierkorb verschoben</string>
@@ -98,7 +95,7 @@
     <string name="set_in_point">In-Punkt setzen</string>
     <string name="set_out_point">Out-Punkt setzen</string>
     <string name="about_title">Über</string>
-    <string name="about_message"><![CDATA[<b>LosslessCum v%1$s</b><br><br>Schnelles, verlustfreies Videoschneiden mit nativen Android-APIs.<br><br><b>Basiert auf:</b> losslesscut-android von tazztone (Apache License 2.0), abgeleitet von LosslessCut von Mikael Finstad (MIT License).<br><br><b>Open-Source-Lizenzen:</b><br>- AndroidX Media3 (Apache 2.0)<br>- Material Components (Apache 2.0)<br>- Vico charts (Apache 2.0)<br><br><b>Datenschutz:</b><br>Diese App sammelt keine personenbezogenen Daten. Die Verarbeitung erfolgt ausschließlich auf dem Gerät.]]></string>
+    <string name="about_message"><![CDATA[<b>LosslessCum v%1$s</b><br><br>Schnelles, verlustfreies Videoschneiden mit nativen Android-APIs.<br><br><b>Basiert auf:</b> losslesscut-android von tazztone (Apache License 2.0), abgeleitet von LosslessCut von Mikael Finstad (MIT License).<br><br><b>Open-Source-Lizenzen:</b><br>- AndroidX Media3 (Apache 2.0)<br>- Material Components (Apache 2.0)<br><br><b>Datenschutz:</b><br>Diese App sammelt keine personenbezogenen Daten. Die Verarbeitung erfolgt ausschließlich auf dem Gerät.]]></string>
     <string name="permissions_required_title">Berechtigungen erforderlich</string>
     <string name="permissions_required_message">Wählen Sie Medien über die Systemauswahl aus. Die App erhält nur Zugriff auf ausgewählte Dateien und Ordner.</string>
     <string name="grant_permission">Erteilen</string>
@@ -117,8 +114,6 @@
     <string name="setting_delete_original_default_desc">Nach erfolgreichem Export automatisch das Löschen der Originaldatei anfordern. Das System fragt vor dem Löschen nach einer Bestätigung.</string>
     <string name="setting_archive_after_export">Originale nach Export archivieren</string>
     <string name="setting_archive_after_export_desc">Die Originale vor dem Löschen in den Archivordner kopieren. Benötigt einen Archivordner (siehe unten).</string>
-    <string name="format_png_lossless">PNG (Verlustfrei)</string>
-    <string name="format_jpeg_compressed">JPEG (Komprimiert)</string>
     <string name="about_version">LosslessCut Mobile v%1$s</string>
     <string name="about_engine_title">Media-Engine</string>
     <string name="about_engine_desc">Android MediaCodec &amp; MediaMuxer (Hardwarebeschleunigt)</string>
@@ -145,7 +140,6 @@
     <string name="accessibility_segment_handle_format">Segment %1$d, %2$s-Griff bei %3$s</string>
     <string name="accessibility_handle_type_start">Start</string>
     <string name="accessibility_handle_type_end">Ende</string>
-    <string name="error_snapshot_failed_generic">Snapshot fehlgeschlagen.</string>
     <string name="error_invalid_video_uri_msg">Ungültige Video-URI</string>
     <string name="error_failed_open_pfd">Ausgabedatei konnte nicht geöffnet werden</string>
     <string name="error_no_tracks_found">Keine Video- oder Audiospuren in Datei gefunden</string>
@@ -164,7 +158,7 @@
     <string name="skip">Überspringen</string>
     <string name="speed_format">%.1fx</string>
     <string name="playback_speed">Wiedergabegeschwindigkeit</string>
-    <string name="export_folder">Export- &amp; Schnappschussordner</string>
+    <string name="export_folder">Exportordner</string>
     <string name="session_restored">Vorherige Sitzung wiederhergestellt</string>
     <string name="session_restored_missing_files">Vorherige Sitzung wiederhergestellt; %1$d Quelldatei(en) waren nicht verfügbar.</string>
     <string name="session_save_failed">Bearbeitungssitzung konnte nicht gespeichert werden: %1$s</string>
@@ -190,8 +184,6 @@
     <string name="export_saving_segment">Speichere Segment %1$d von %2$d…</string>
     <string name="supported_formats_hint">Unterstützt: .mp4, .m4a (H.264, H.265, AAC)</string>
     <string name="error_incompatible_format_title">Nicht unterstütztes Format</string>
-    <string name="save_snapshots_as_jpeg">Snapshots als JPEG speichern</string>
-    <string name="jpg_quality">JPG-Qualität</string>
     <string name="undo_limit">Undo-Limit</string>
     <string name="theme_accent_color">Akzentfarbe</string>
     <string name="default_export_path">Standard (Movies/LosslessCut)</string>
@@ -380,7 +372,6 @@
     <string name="waveform_hide">Wellenform ausblenden</string>
     <string name="waveform_on">Wellenform an</string>
     <string name="waveform_off">Wellenform aus</string>
-    <string name="snapshot_failed_reason">Schnappschuss fehlgeschlagen: %1$s</string>
     <string name="archive_incomplete_skipping_delete">Archivierung unvollständig; Original behalten</string>
     <string name="error_no_room_for_segment">Nicht genug Platz für ein Segment hier</string>
     <string name="waveform_turn_on">Wellenform laden</string>
@@ -390,10 +381,32 @@
     <string name="orientation_landscape">Querformat</string>
     <string name="archive_after_export">Quelldateien archivieren</string>
     <string name="archive_after_export_desc">Die Originale vor dem Löschen in den Archivordner kopieren.</string>
-    <string name="stats_chart_kept_ratio">Verteilung der Behaltquote</string>
-    <string name="stats_chart_recent_segments">Segmente pro Export (aktuell)</string>
-    <string name="stats_chart_source_length">Quelllänge (größte zuerst)</string>
-    <string name="stats_chart_hourly">Exporte nach Tagesstunde</string>
+
+    <!-- Arbeitsschritte -->
+    <string name="stats_operations_caption">Arbeitsschritte</string>
+    <string name="stats_operations_value">%1$d</string>
+
+    <!-- Stapelweise Untertitel-Zuordnung -->
+    <string name="subtitle_match_entry">Untertitel zuordnen</string>
+    <string name="subtitle_match_entry_desc">Untertitel passend zu den Clips in output/ schneiden</string>
+    <string name="subtitle_match_title">Untertitel zuordnen</string>
+    <string name="subtitle_match_close">Schließen</string>
+    <string name="subtitle_match_scan">output/ scannen</string>
+    <string name="subtitle_match_scanning">output/ wird gescannt…</string>
+    <string name="subtitle_match_no_output">In output/ wurden keine exportierten Clips gefunden.</string>
+    <string name="subtitle_match_run">Alle zuordnen</string>
+    <string name="subtitle_match_running">Zuordnung läuft…</string>
+    <string name="subtitle_match_choose_subtitle">Untertitel wählen</string>
+    <string name="subtitle_match_summary">%1$d zugeordnet · %2$d ohne Treffer · %3$d geschrieben</string>
+    <string name="subtitle_match_unmatched_count">%1$d Clips ohne Untertitel-Treffer</string>
+    <string name="subtitle_match_done">%1$d Untertitel zugeordnet</string>
+    <string name="subtitle_match_failed">Untertitel-Zuordnung fehlgeschlagen: %1$s</string>
+    <string name="subtitle_match_no_subtitle">Im Arbeitsordner wurden keine Untertiteldateien gefunden.</string>
+    <string name="subtitle_match_status_matched">Zugeordnet</string>
+    <string name="subtitle_match_status_missing">Kein Treffer</string>
+    <string name="subtitle_match_status_skipped">Kein Zeitbereich</string>
+    <string name="subtitle_match_pick_source">Quell-Untertitel</string>
+    <string name="subtitle_match_pick_source_desc">Alle Clips werden anhand des Zeitbereichs in ihren Namen aus diesem Untertitel geschnitten.</string>
 
     <!-- Zusammenführen -->
     <string name="merge_mode">Segmente zusammenführen</string>
@@ -408,8 +421,8 @@
     <string name="subtitle_export_done_count">Untertitel gespeichert: %1$d Datei(en)</string>
     <string name="stats_time_saved_caption">Eingesparte Zeit</string>
     <string name="stats_storage_saved_caption">Eingesparter Speicher</string>
-    <string name="stats_time_saved_value">%1$d Min.</string>
-    <string name="stats_time_saved_value_hours">%1$d Std. %2$d Min.</string>
+    <string name="stats_time_saved_value">%1$d mins</string>
+    <string name="stats_time_saved_value_hours">%1$d h %2$d mins</string>
     <string name="stats_storage_saved_value">%1$s GB</string>
     <string name="stats_storage_saved_value_mb">%1$s MB</string>
     <string name="stats_clear_data">Statistik löschen</string>

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +53,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
     private lateinit var exportOptionsController: com.tazztone.losslesscut.ui.editor.ExportOptionsDialogPresenter
     private lateinit var backPressDelegate: com.tazztone.losslesscut.ui.editor.BackPressDelegate
     private lateinit var segmentActionPopup: SegmentActionPopup
+    private lateinit var topMessagePresenter: com.tazztone.losslesscut.ui.editor.TopMessagePresenter
     
     private var isDraggingTimeline = false
     private var lastLoadedClipId: UUID? = null
@@ -102,6 +102,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         _binding = FragmentEditorBinding.bind(view)
         handlePendingDeletePermission()
         segmentActionPopup = SegmentActionPopup(requireContext())
+        topMessagePresenter = com.tazztone.losslesscut.ui.editor.TopMessagePresenter(binding.topMessage)
         
         playerManager = PlayerManager(
             context = requireContext(),
@@ -301,7 +302,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         binding.playerSection.btnPlaybackSpeed.setOnLongClickListener {
             val isEnabled = playerManager.togglePitchCorrection()
             val msgRes = if (isEnabled) R.string.pitch_correction_on else R.string.pitch_correction_off
-            Toast.makeText(requireContext(), msgRes, Toast.LENGTH_SHORT).show()
+            showTopMessage(msgRes)
             true
         }
         binding.navBar.btnLockSegment.setOnClickListener {
@@ -318,7 +319,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         // take back a selection that was built up over several taps.
         binding.navBar.btnMerge.setOnLongClickListener {
             viewModel.clearMergeGroups()
-            Toast.makeText(requireContext(), R.string.merge_clear, Toast.LENGTH_SHORT).show()
+            showTopMessage(R.string.merge_clear)
             true
         }
 
@@ -372,6 +373,28 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         val host = activity as? VideoEditingActivity ?: return
         playerManager.pause()
         host.toggleOrientation(playerManager.currentPosition)
+    }
+
+    /**
+     * Shows a short reminder above the player instead of a system Toast.
+     *
+     * System toasts draw at the bottom of the screen, over the timeline and editing buttons that the
+     * user works on while editing, so every hint covered the controls it was about.
+     */
+    private fun showTopMessage(@androidx.annotation.StringRes messageRes: Int) {
+        showTopMessage(getString(messageRes))
+    }
+
+    private fun showTopMessage(message: CharSequence, long: Boolean = false) {
+        if (!::topMessagePresenter.isInitialized) return
+        topMessagePresenter.show(
+            message,
+            if (long) {
+                com.tazztone.losslesscut.ui.editor.TopMessagePresenter.LONG_DURATION_MS
+            } else {
+                com.tazztone.losslesscut.ui.editor.TopMessagePresenter.SHORT_DURATION_MS
+            }
+        )
     }
 
     /**
@@ -492,7 +515,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                 when (event) {
                     is VideoEditingEvent.ShowToast -> {
                         val msg = event.message.asString(requireContext())
-                        Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                        showTopMessage(msg, long = true)
                     }
                     is VideoEditingEvent.ExportComplete -> {
                         if (event.success) {
@@ -565,19 +588,11 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                     if (workingDirectoryStore.archiveFile(uri, fileName)) archived++
                 }
                 if (archived > 0) {
-                    Toast.makeText(
-                        requireContext(),
-                        getString(R.string.archive_done, archived),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    showTopMessage(getString(R.string.archive_done, archived))
                 }
                 if (archived < sources.size) {
                     // Do not delete what was not safely copied.
-                    Toast.makeText(
-                        requireContext(),
-                        getString(R.string.archive_incomplete_skipping_delete),
-                        Toast.LENGTH_LONG
-                    ).show()
+                    showTopMessage(getString(R.string.archive_incomplete_skipping_delete), long = true)
                     return@launch
                 }
             }
@@ -585,7 +600,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
             if (!event.deleteOriginalAfterExport) return@launch
             when (val result = storageUtils.deleteOriginalMedia(sources)) {
                 is MediaDeletionResult.Success -> {
-                    Toast.makeText(requireContext(), R.string.original_clip_deleted, Toast.LENGTH_SHORT).show()
+                    showTopMessage(R.string.original_clip_deleted)
                     viewModel.onOriginalClipsDeleted(result.removedUris)
                 }
                 is MediaDeletionResult.RequiresPermissionPrompt -> {
@@ -600,7 +615,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                         viewModel.onOriginalClipsDeleted(result.removedUris)
                     }
                     val msg = getString(R.string.failed_to_delete_original, result.exception.message ?: "")
-                    Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    showTopMessage(msg)
                 }
             }
         }
@@ -616,7 +631,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         pendingDeleteDeferredUris = emptyList()
 
         if (!approved) {
-            Toast.makeText(requireContext(), R.string.original_clip_retained, Toast.LENGTH_SHORT).show()
+            showTopMessage(R.string.original_clip_retained)
             return
         }
 
@@ -627,7 +642,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                     if (confirmedUris.isNotEmpty()) {
                         viewModel.onOriginalClipsDeleted(confirmedUris)
                     }
-                    Toast.makeText(requireContext(), R.string.original_clip_deleted, Toast.LENGTH_SHORT).show()
+                    showTopMessage(R.string.original_clip_deleted)
                 }
                 is MediaDeletionResult.RequiresPermissionPrompt -> {
                     pendingDeleteMediaStoreUris = confirmedByPrompt + deferredResult.mediaStoreUris
@@ -646,7 +661,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                         R.string.failed_to_delete_original,
                         deferredResult.exception.message ?: ""
                     )
-                    Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                    showTopMessage(msg, long = true)
                 }
             }
         }
@@ -766,7 +781,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
     private fun toggleWaveform() {
         val enabled = viewModel.toggleWaveformEnabled()
         val message = if (enabled) R.string.waveform_on else R.string.waveform_off
-        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        showTopMessage(message)
         val state = viewModel.uiState.value as? VideoEditingUiState.Success ?: return
         updateControlsAndBadgesUI(state)
     }
@@ -806,7 +821,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         playerManager.pause()
         val active = viewModel.toggleMergeMode()
         val message = if (active) R.string.merge_mode_hint else R.string.merge_mode
-        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        showTopMessage(message)
         (viewModel.uiState.value as? VideoEditingUiState.Success)?.let { updateMergeButtonUI(it) }
     }
 
@@ -895,6 +910,9 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
     override fun onDestroyView() {
         if (::segmentActionPopup.isInitialized) {
             segmentActionPopup.dismiss()
+        }
+        if (::topMessagePresenter.isInitialized) {
+            topMessagePresenter.hideNow()
         }
         super.onDestroyView()
         _binding = null

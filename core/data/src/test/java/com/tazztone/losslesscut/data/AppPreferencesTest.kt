@@ -47,28 +47,6 @@ class AppPreferencesTest {
     }
 
     @Test
-    fun testDefaultSnapshotFormat() = runTest {
-        // Reset
-        preferences.setSnapshotFormat("PNG")
-        val format = preferences.snapshotFormatFlow.first()
-        assertEquals("PNG", format)
-    }
-
-    @Test
-    fun testSetSnapshotFormat() = runTest {
-        preferences.setSnapshotFormat("JPEG")
-        val format = preferences.snapshotFormatFlow.first()
-        assertEquals("JPEG", format)
-    }
-
-    @Test
-    fun testSetJpgQuality() = runTest {
-        preferences.setJpgQuality(80)
-        val quality = preferences.jpgQualityFlow.first()
-        assertEquals(80, quality)
-    }
-
-    @Test
     fun testSetAutoExtractWaveforms() = runTest {
         preferences.setAutoExtractWaveforms(false)
         val enabled = preferences.autoExtractWaveformsFlow.first()

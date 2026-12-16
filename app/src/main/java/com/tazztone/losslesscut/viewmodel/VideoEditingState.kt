@@ -21,7 +21,6 @@ public sealed class VideoEditingUiState {
         val videoFps: Float = 30f,
         val isAudioOnly: Boolean = false,
         val hasAudioTrack: Boolean = true,
-        val isSnapshotInProgress: Boolean = false,
         val detectionPreviewRanges: List<LongRange> = emptyList(),
         val availableTracks: List<MediaTrack> = emptyList(),
         val selectedAudioTrackIndex: Int = 0,

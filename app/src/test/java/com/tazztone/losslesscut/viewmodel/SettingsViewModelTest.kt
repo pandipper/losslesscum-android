@@ -33,13 +33,11 @@ class SettingsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         coEvery { mockPrefs.undoLimitFlow } returns flowOf(30)
-        coEvery { mockPrefs.snapshotFormatFlow } returns flowOf("JPEG")
-        coEvery { mockPrefs.jpgQualityFlow } returns flowOf(95)
         coEvery { mockPrefs.customOutputUriFlow } returns flowOf(null)
         coEvery { mockPrefs.accentColorFlow } returns flowOf("cyan")
         coEvery { mockPrefs.autoExtractWaveformsFlow } returns flowOf(true)
         coEvery { mockPrefs.defaultVisualFrameStepFlow } returns flowOf(5)
-        coEvery { mockPrefs.cacheCapacityMBFlow } returns flowOf(250)
+        coEvery { mockPrefs.cacheCapacityMBFlow } returns flowOf(1000)
         coEvery { mockPrefs.cacheRetentionDaysFlow } returns flowOf(30)
         coEvery { mockPrefs.languageFlow } returns flowOf("system")
         coEvery { mockPrefs.deleteOriginalAfterExportFlow } returns flowOf(false)
@@ -58,7 +56,6 @@ class SettingsViewModelTest {
     fun testInitialUiState() = runTest {
         val state = viewModel.uiState.first()
         assertEquals(30, state.undoLimit)
-        assertEquals("JPEG", state.snapshotFormat)
         assertEquals("cyan", state.accentColor)
         assertEquals("system", state.language)
         assertEquals(false, state.deleteOriginalAfterExport)

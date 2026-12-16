@@ -117,4 +117,33 @@
         app:layout_constraintEnd_toEndOf="parent"
         android:visibility="gone"/>
 
+    <!--
+      Top reminder banner. System toasts draw at the bottom, over the timeline that the user is
+      working on; reminders and status messages go here instead. Added last so it draws above the
+      loading overlay.
+    -->
+    <TextView
+        android:id="@+id/topMessage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/tooltip_background"
+        android:elevation="8dp"
+        android:gravity="center"
+        android:maxWidth="360dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:textColor="@android:color/white"
+        android:textSize="13sp"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0.5"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:text="Export complete"/>
+
 </androidx.constraintlayout.widget.ConstraintLayout>

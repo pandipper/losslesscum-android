@@ -47,7 +47,6 @@ public class VideoEditingConcurrencyTest {
         val useCases = VideoEditingUseCases(
             ClipManagementUseCase(mockRepo, testDispatcher),
             mockExportUseCase,
-            ExtractSnapshotUseCase(mockRepo, testDispatcher),
             SilenceDetectionUseCase(testDispatcher),
             SessionUseCase(mockRepo, testDispatcher),
             mockSegmentDetector

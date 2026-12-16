@@ -1,17 +1,9 @@
 package com.tazztone.losslesscut.ui.compose.dashboard
 
 import android.os.Build
-import android.provider.MediaStore
 import android.text.format.DateUtils
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -25,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -45,13 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Divider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -63,11 +47,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -96,8 +77,6 @@ import com.tazztone.losslesscut.domain.model.EditStats
 import com.tazztone.losslesscut.domain.model.SessionSummary
 import com.tazztone.losslesscut.domain.model.WorkingDirectoryEntry
 import com.tazztone.losslesscut.R
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -581,12 +560,13 @@ private fun HeroActionCard(
 }
 
 /**
- * Dashboard statistics: headline averages, two lifetime totals, and the distribution charts.
+ * Dashboard statistics: three per-session averages and three lifetime totals.
  *
- * The two lifetime figures ("time saved by cutting", "storage saved") are cumulative and are shown
- * as numbers only — a chart of two running totals would say nothing that the number does not, and
- * the section is already dense. They are what the user actually gets out of the app: material that
- * no longer has to be watched or stored.
+ * There are no charts here any more. The kept-ratio histogram, the recent-segments trend, the
+ * source-length ranking and the hourly strip all described distributions of past sessions rather
+ * than the work itself, and the card is read for a quick answer to "how much have I cut". The
+ * lifetime numbers answer that directly: time kept out of the output, storage not written, and the
+ * number of editing steps that went into it.
  *
  * The reset control is the circular-arrow icon in the header. It is long-press only, deliberately:
  * clearing the history is destructive and unrecoverable, and a single tap in the corner of a stats
@@ -649,9 +629,9 @@ private fun EditStatsCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // All three figures are visible at once. The old version hid two of them behind
-            // filter chips, which meant the dashboard usually showed nothing useful until the
-            // user started tapping.
+            // Per-session averages. All three are visible at once; the old version hid two of them
+            // behind filter chips, which meant the dashboard usually showed nothing useful until
+            // the user started tapping.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -693,61 +673,10 @@ private fun EditStatsCard(
                     caption = stringResource(R.string.stats_storage_saved_caption),
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            if (stats.keptRatioHistogram.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.stats_chart_kept_ratio),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                KeptRatioColumnChart(
-                    histogram = stats.keptRatioHistogram,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(88.dp)
-                )
-            }
-
-            if (stats.recentSegmentCounts.size >= 2) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.stats_chart_recent_segments),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                RecentSegmentsLineChart(
-                    counts = stats.recentSegmentCounts,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(88.dp)
-                )
-            }
-
-            if (stats.sourceLengthRows.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.stats_chart_source_length),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                SourceLengthRankChart(
-                    rows = stats.sourceLengthRows,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            if (stats.hourlyExportCounts.any { it > 0 }) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.stats_chart_hourly),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                HourlyActivityHeatstrip(
-                    hourlyCounts = stats.hourlyExportCounts,
-                    modifier = Modifier.fillMaxWidth()
+                StatFigure(
+                    value = stringResource(R.string.stats_operations_value, stats.totalOperations),
+                    caption = stringResource(R.string.stats_operations_caption),
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -815,9 +744,9 @@ private fun StatFigure(value: String, caption: String, modifier: Modifier = Modi
 private fun formatEditDuration(ms: Long): String {
     val totalMinutes = ms / 60_000L
     return when {
-        totalMinutes < 1L -> "<1 min"
-        totalMinutes < 60L -> "${totalMinutes} min"
-        else -> "${totalMinutes / 60} h ${totalMinutes % 60} min"
+        totalMinutes < 1L -> "<1 mins"
+        totalMinutes < 60L -> "$totalMinutes mins"
+        else -> "${totalMinutes / 60} h ${totalMinutes % 60} mins"
     }
 }
 

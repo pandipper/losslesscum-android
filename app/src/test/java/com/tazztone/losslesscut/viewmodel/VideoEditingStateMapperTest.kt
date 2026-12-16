@@ -18,7 +18,6 @@ public class VideoEditingStateMapperTest {
                 selectedSegmentId = null,
                 canUndo = false,
                 canRedo = false,
-                isSnapshotInProgress = false,
                 detectionPreviewRanges = emptyList(),
                 selectedAudioTrackIndex = 0,
                 playbackSpeed = 1.0f,
@@ -41,7 +40,6 @@ public class VideoEditingStateMapperTest {
                 selectedSegmentId = null,
                 canUndo = false,
                 canRedo = false,
-                isSnapshotInProgress = false,
                 detectionPreviewRanges = emptyList(),
                 selectedAudioTrackIndex = 0,
                 playbackSpeed = 1.0f,
@@ -84,7 +82,6 @@ public class VideoEditingStateMapperTest {
                 selectedSegmentId = selectedSegmentId,
                 canUndo = true,
                 canRedo = false,
-                isSnapshotInProgress = true,
                 detectionPreviewRanges = previewRanges,
                 selectedAudioTrackIndex = 1,
                 playbackSpeed = 1.5f,
@@ -106,7 +103,6 @@ public class VideoEditingStateMapperTest {
         assertEquals(60f, successState.videoFps)
         assertEquals(false, successState.isAudioOnly)
         assertEquals(true, successState.hasAudioTrack)
-        assertEquals(true, successState.isSnapshotInProgress)
         assertEquals(previewRanges, successState.detectionPreviewRanges)
         assertEquals(clip.availableTracks, successState.availableTracks)
         assertEquals(1, successState.selectedAudioTrackIndex)
@@ -140,7 +136,6 @@ public class VideoEditingStateMapperTest {
                 selectedSegmentId = null,
                 canUndo = false,
                 canRedo = false,
-                isSnapshotInProgress = false,
                 detectionPreviewRanges = emptyList(),
                 selectedAudioTrackIndex = 0,
                 playbackSpeed = 1f,

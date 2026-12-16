@@ -46,15 +46,12 @@
     <string name="snap">Snap</string>
     <string name="undo">Undo</string>
     <string name="discard_segment">Discard Segment</string>
-    <string name="snapshot">Snapshot</string>
     <string name="rotate">Rotate</string>
     <string name="duration_format">%1$s / %2$s</string>
     <string name="snap_mode_on">Snap Mode ON</string>
     <string name="snap_mode_off">Snap Mode OFF</string>
     <string name="invalid_video_uri">Invalid Video URI</string>
     <string name="export_rotation_offset">Export rotation offset: %1$d°</string>
-    <string name="snapshot_saved">Snapshot saved: %1$s</string>
-    <string name="snapshot_failed">Failed to capture snapshot</string>
     <string name="delete_original_after_export">Delete original clip after export</string>
     <string name="delete_original_after_export_desc">Permanently removes input media after successful export</string>
     <string name="original_clip_deleted">Original clip moved to Trash</string>
@@ -98,7 +95,7 @@
     <string name="set_in_point">Set In Point</string>
     <string name="set_out_point">Set Out Point</string>
     <string name="about_title">About</string>
-    <string name="about_message"><![CDATA[<b>LosslessCum v%1$s</b><br><br>Fast, lossless video trimming using native Android APIs.<br><br><b>Based on:</b> losslesscut-android by tazztone (Apache License 2.0), which derives from LosslessCut by Mikael Finstad (MIT License).<br><br><b>Open Source Licenses:</b><br>- AndroidX Media3 (Apache 2.0)<br>- Material Components (Apache 2.0)<br>- Vico charts (Apache 2.0)<br><br><b>Privacy Policy:</b><br>This app does not collect any personal data. Processing happens entirely on-device.]]></string>
+    <string name="about_message"><![CDATA[<b>LosslessCum v%1$s</b><br><br>Fast, lossless video trimming using native Android APIs.<br><br><b>Based on:</b> losslesscut-android by tazztone (Apache License 2.0), which derives from LosslessCut by Mikael Finstad (MIT License).<br><br><b>Open Source Licenses:</b><br>- AndroidX Media3 (Apache 2.0)<br>- Material Components (Apache 2.0)<br><br><b>Privacy Policy:</b><br>This app does not collect any personal data. Processing happens entirely on-device.]]></string>
     <string name="permissions_required_title">Permissions Required</string>
     <string name="permissions_required_message">Choose media with the system picker. The app only receives access to the items and folders you select.</string>
     <string name="grant_permission">Grant</string>
@@ -117,8 +114,6 @@
     <string name="setting_delete_original_default_desc">Automatically request deletion of original media files after export. The system will prompt for confirmation before deleting.</string>
     <string name="setting_archive_after_export">Archive Originals after Export</string>
     <string name="setting_archive_after_export_desc">Copy the originals into the archive folder before they are deleted. Requires an archive folder below.</string>
-    <string name="format_png_lossless">PNG (Lossless)</string>
-    <string name="format_jpeg_compressed">JPEG (Compressed)</string>
     <string name="about_version">LosslessCut Mobile v%1$s</string>
     <string name="about_engine_title">Media Engine</string>
     <string name="about_engine_desc">Android MediaCodec &amp; MediaMuxer (Hardware accelerated)</string>
@@ -145,7 +140,6 @@
     <string name="accessibility_segment_handle_format">Segment %1$d %2$s handle at %3$s</string>
     <string name="accessibility_handle_type_start">start</string>
     <string name="accessibility_handle_type_end">end</string>
-    <string name="error_snapshot_failed_generic">Failed to create snapshot.</string>
     <string name="error_invalid_video_uri_msg">Invalid video URI</string>
     <string name="error_failed_open_pfd">Failed to open output file</string>
     <string name="error_no_tracks_found">No video or audio tracks found in file</string>
@@ -164,7 +158,7 @@
     <string name="skip">Skip</string>
     <string name="speed_format">%.1fx</string>
     <string name="playback_speed">Playback Speed</string>
-    <string name="export_folder">Export &amp; Snapshot Folder</string>
+    <string name="export_folder">Export folder</string>
     <string name="session_restored">Previous session restored</string>
     <string name="session_restored_missing_files">Previous session restored; %1$d source file(s) were unavailable.</string>
     <string name="session_save_failed">Could not save the editing session: %1$s</string>
@@ -190,8 +184,6 @@
     <string name="export_saving_segment">Saving segment %1$d of %2$d…</string>
     <string name="supported_formats_hint">Supported: .mp4, .m4a (H.264, H.265, AAC)</string>
     <string name="error_incompatible_format_title">Unsupported Format</string>
-    <string name="save_snapshots_as_jpeg">Save Snapshots as JPEG</string>
-    <string name="jpg_quality">JPG Quality</string>
     <string name="undo_limit">Undo Limit</string>
     <string name="theme_accent_color">Theme Accent Color</string>
     <string name="default_export_path">Default (Movies/LosslessCut)</string>
@@ -380,7 +372,6 @@
     <string name="waveform_hide">Hide waveform</string>
     <string name="waveform_on">Waveform on</string>
     <string name="waveform_off">Waveform off</string>
-    <string name="snapshot_failed_reason">Snapshot failed: %1$s</string>
     <string name="archive_incomplete_skipping_delete">Archive incomplete; original kept</string>
     <string name="error_no_room_for_segment">Not enough room to create a segment here</string>
     <string name="waveform_turn_on">Load waveform</string>
@@ -390,10 +381,32 @@
     <string name="orientation_landscape">Landscape</string>
     <string name="archive_after_export">Archive source files</string>
     <string name="archive_after_export_desc">Copy the originals into the archive folder before deleting.</string>
-    <string name="stats_chart_kept_ratio">Kept ratio distribution</string>
-    <string name="stats_chart_recent_segments">Segments per export (recent)</string>
-    <string name="stats_chart_source_length">Source length (biggest first)</string>
-    <string name="stats_chart_hourly">Exports by hour of day</string>
+
+    <!-- Operation steps -->
+    <string name="stats_operations_caption">Editing steps</string>
+    <string name="stats_operations_value">%1$d</string>
+
+    <!-- Batched subtitle matching -->
+    <string name="subtitle_match_entry">Match subtitles</string>
+    <string name="subtitle_match_entry_desc">Cut subtitles to match the clips in output/</string>
+    <string name="subtitle_match_title">Match subtitles</string>
+    <string name="subtitle_match_close">Close</string>
+    <string name="subtitle_match_scan">Scan output/</string>
+    <string name="subtitle_match_scanning">Scanning output/…</string>
+    <string name="subtitle_match_no_output">No exported clips found in output/.</string>
+    <string name="subtitle_match_run">Match all</string>
+    <string name="subtitle_match_running">Matching…</string>
+    <string name="subtitle_match_choose_subtitle">Choose a subtitle</string>
+    <string name="subtitle_match_summary">%1$d matched · %2$d unmatched · %3$d written</string>
+    <string name="subtitle_match_unmatched_count">%1$d clips have no subtitle match</string>
+    <string name="subtitle_match_done">Matched %1$d subtitles</string>
+    <string name="subtitle_match_failed">Subtitle matching failed: %1$s</string>
+    <string name="subtitle_match_no_subtitle">No subtitle files found in the working directory.</string>
+    <string name="subtitle_match_status_matched">Matched</string>
+    <string name="subtitle_match_status_missing">No match</string>
+    <string name="subtitle_match_status_skipped">No time range</string>
+    <string name="subtitle_match_pick_source">Source subtitle</string>
+    <string name="subtitle_match_pick_source_desc">All clips are cut from this subtitle using the time range in their names.</string>
 
     <!-- Merge mode -->
     <string name="merge_mode">Merge segments</string>
@@ -408,8 +421,8 @@
     <string name="subtitle_export_done_count">Subtitles saved: %1$d file(s)</string>
     <string name="stats_time_saved_caption">Time saved by cutting</string>
     <string name="stats_storage_saved_caption">Storage saved</string>
-    <string name="stats_time_saved_value">%1$d min</string>
-    <string name="stats_time_saved_value_hours">%1$d h %2$d min</string>
+    <string name="stats_time_saved_value">%1$d mins</string>
+    <string name="stats_time_saved_value_hours">%1$d h %2$d mins</string>
     <string name="stats_storage_saved_value">%1$s GB</string>
     <string name="stats_storage_saved_value_mb">%1$s MB</string>
     <string name="stats_clear_data">Clear statistics</string>
@@ -417,3 +430,4 @@
     <string name="stats_clear_confirm_message">All recorded sessions, saved time and saved storage will be deleted. This cannot be undone.</string>
     <string name="stats_cleared">Statistics cleared</string>
 </resources>
+

@@ -22,18 +22,30 @@ internal object SegmentActionPopupPosition {
     data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
     data class Position(val left: Int, val top: Int)
 
+    /** Vertical gap between the finger and the popup, so the thumb does not hide its own button. */
+    const val GAP_PX = 8
+
+    /**
+     * Places the popup above the long-press point.
+     *
+     * It used to be centred on the finger, which put half of it over the timeline below the finger
+     * — the surface the user is working on. Sitting entirely above the press keeps the timeline
+     * clear; when there is not enough room the popup is clamped to the top edge instead of flipping
+     * to the bottom.
+     */
     fun calculate(
         anchorX: Int,
         anchorY: Int,
         popupWidth: Int,
         popupHeight: Int,
-        visibleFrame: Bounds
+        visibleFrame: Bounds,
+        gapPx: Int = GAP_PX
     ): Position {
         val maxLeft = (visibleFrame.right - popupWidth).coerceAtLeast(visibleFrame.left)
         val maxTop = (visibleFrame.bottom - popupHeight).coerceAtLeast(visibleFrame.top)
         return Position(
             left = (anchorX - popupWidth / 2).coerceIn(visibleFrame.left, maxLeft),
-            top = (anchorY - popupHeight / 2).coerceIn(visibleFrame.top, maxTop)
+            top = (anchorY - popupHeight - gapPx).coerceIn(visibleFrame.top, maxTop)
         )
     }
 }

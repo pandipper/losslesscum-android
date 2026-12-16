@@ -8,7 +8,7 @@ class SegmentActionPopupPositionTest {
     private val visibleFrame = SegmentActionPopupPosition.Bounds(0, 0, 1000, 600)
 
     @Test
-    fun `centers popup on long press`() {
+    fun `places popup above the long press`() {
         val position = SegmentActionPopupPosition.calculate(
             anchorX = 500,
             anchorY = 300,
@@ -18,7 +18,8 @@ class SegmentActionPopupPositionTest {
         )
 
         assertEquals(476, position.left)
-        assertEquals(252, position.top)
+        // Entirely above the finger, with the 8px gap: 300 - 96 - 8.
+        assertEquals(196, position.top)
     }
 
     @Test
@@ -41,7 +42,6 @@ class SegmentActionPopupPositionTest {
         assertEquals(0, leftTop.left)
         assertEquals(0, leftTop.top)
         assertEquals(952, rightBottom.left)
-        assertEquals(504, rightBottom.top)
+        assertEquals(494, rightBottom.top)
     }
-
 }

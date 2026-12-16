@@ -96,8 +96,6 @@ class SettingsBottomSheetDialogFragment : BaseComposeBottomSheetDialogFragment()
                         viewModel.setAccentColor(colorName)
                     },
                     onUndoLimitChanged = viewModel::setUndoLimit,
-                    onSnapshotFormatChanged = viewModel::setSnapshotFormat,
-                    onJpgQualityChanged = viewModel::setJpgQuality,
                     onDeleteOriginalAfterExportChanged = viewModel::setDeleteOriginalAfterExport,
                     onArchiveAfterExportChanged = viewModel::setArchiveAfterExport,
                     onDefaultOrientationChanged = viewModel::setDefaultOrientation,

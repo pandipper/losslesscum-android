@@ -1,6 +1,5 @@
 package com.tazztone.losslesscut.engine
 
-import android.graphics.Bitmap
 import android.media.MediaExtractor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -16,7 +15,6 @@ import com.tazztone.losslesscut.engine.muxing.MediaDataSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,7 +28,6 @@ class LosslessEngineImpl @Inject constructor(
     public companion object {
         private const val TAG = "LosslessEngine"
         private const val MS_TO_US = 1000L
-        private const val MAX_QUALITY = 100
     }
 
     override suspend fun getMediaMetadata(uri: String): Result<MediaMetadata> = withContext(engineDispatcher) {
@@ -103,44 +100,6 @@ class LosslessEngineImpl @Inject constructor(
             Result.failure(e)
         } finally {
             extractor.release()
-        }
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    override suspend fun getFrameAt(
-        uri: String,
-        positionMs: Long,
-        format: String,
-        quality: Int
-    ): ByteArray? = withContext(engineDispatcher) {
-        val retriever = MediaMetadataRetriever()
-        try {
-            dataSource.setRetrieverSource(retriever, uri)
-            val bitmap = retriever.getFrameAtTime(positionMs * MS_TO_US, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            if (bitmap != null) {
-                val stream = ByteArrayOutputStream()
-                val compressFormat = if (format.equals("PNG", ignoreCase = true)) {
-                    Bitmap.CompressFormat.PNG
-                } else {
-                    Bitmap.CompressFormat.JPEG
-                }
-                val compressed = bitmap.compress(compressFormat, quality.coerceIn(0, MAX_QUALITY), stream)
-                bitmap.recycle()
-                if (compressed) stream.toByteArray() else null
-            } else {
-                null
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to capture frame at $positionMs from authority: ${Uri.parse(uri).authority}", e)
-            null
-        } finally {
-            try {
-                retriever.release()
-            } catch (e: IOException) {
-                Log.w(TAG, "Failed to release retriever", e)
-            }
         }
     }
 

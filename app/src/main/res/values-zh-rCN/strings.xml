@@ -45,15 +45,12 @@
     <string name="snap">吸附</string>
     <string name="undo">撤销</string>
     <string name="discard_segment">丢弃片段</string>
-    <string name="snapshot">截图</string>
     <string name="rotate">旋转</string>
     <string name="duration_format">%1$s / %2$s</string>
     <string name="snap_mode_on">吸附：开</string>
     <string name="snap_mode_off">吸附：关</string>
     <string name="invalid_video_uri">无效的媒体地址</string>
     <string name="export_rotation_offset">导出旋转：%1$d°</string>
-    <string name="snapshot_saved">截图已保存：%1$s</string>
-    <string name="snapshot_failed">截图失败</string>
     <string name="delete_original_after_export">导出后删除原文件</string>
     <string name="delete_original_after_export_desc">导出成功后永久删除源媒体</string>
     <string name="original_clip_deleted">原文件已移入回收站</string>
@@ -97,7 +94,7 @@
     <string name="set_in_point">设入点</string>
     <string name="set_out_point">设出点</string>
     <string name="about_title">关于</string>
-    <string name="about_message"><![CDATA[<b>LosslessCum v%1$s</b><br><br>基于原生 Android API 的无损视频剪辑工具。<br><br><b>项目来源：</b>本应用修改自 tazztone 的 losslesscut-android（Apache License 2.0），该项目又衍生自 Mikael Finstad 的 LosslessCut（MIT License）。<br><br><b>开源许可：</b><br>- AndroidX Media3（Apache 2.0）<br>- Material Components（Apache 2.0）<br>- Vico 图表库（Apache 2.0）<br><br><b>隐私：</b>本应用不收集任何个人数据，全部处理在设备本地完成。]]></string>
+    <string name="about_message"><![CDATA[<b>LosslessCum v%1$s</b><br><br>基于原生 Android API 的无损视频剪辑工具。<br><br><b>项目来源：</b>本应用修改自 tazztone 的 losslesscut-android（Apache License 2.0），该项目又衍生自 Mikael Finstad 的 LosslessCut（MIT License）。<br><br><b>开源许可：</b><br>- AndroidX Media3（Apache 2.0）<br>- Material Components（Apache 2.0）<br><br><b>隐私：</b>本应用不收集任何个人数据，全部处理在设备本地完成。]]></string>
     <string name="permissions_required_title">需要权限</string>
     <string name="permissions_required_message">用系统选择器挑选媒体，应用只会获得你选中项目的访问权。</string>
     <string name="grant_permission">授权</string>
@@ -116,8 +113,6 @@
     <string name="setting_delete_original_default_desc">导出后请求删除源文件，系统会先弹窗确认。</string>
     <string name="setting_archive_after_export">导出后归档原文件</string>
     <string name="setting_archive_after_export_desc">删除前先把原文件复制到归档目录。需先在下方设置归档目录。</string>
-    <string name="format_png_lossless">PNG（无损）</string>
-    <string name="format_jpeg_compressed">JPEG（压缩）</string>
     <string name="about_version">LosslessCut Mobile v%1$s</string>
     <string name="about_engine_title">媒体引擎</string>
     <string name="about_engine_desc">Android MediaCodec &amp; MediaMuxer（硬件加速）</string>
@@ -144,7 +139,6 @@
     <string name="accessibility_segment_handle_format">片段 %1$d %2$s 手柄位于 %3$s</string>
     <string name="accessibility_handle_type_start">起点</string>
     <string name="accessibility_handle_type_end">终点</string>
-    <string name="error_snapshot_failed_generic">截图失败。</string>
     <string name="error_invalid_video_uri_msg">无效的媒体地址</string>
     <string name="error_failed_open_pfd">无法打开输出文件</string>
     <string name="error_no_tracks_found">文件中没有视频或音频轨道</string>
@@ -163,7 +157,7 @@
     <string name="skip">跳过</string>
     <string name="speed_format">%.1fx</string>
     <string name="playback_speed">播放速度</string>
-    <string name="export_folder">导出与截图目录</string>
+    <string name="export_folder">导出目录</string>
     <string name="session_restored">已恢复上次会话</string>
     <string name="session_restored_missing_files">已恢复会话；%1$d 个源文件不可用。</string>
     <string name="session_save_failed">保存会话失败：%1$s</string>
@@ -189,8 +183,6 @@
     <string name="export_saving_segment">正在保存 %1$d / %2$d…</string>
     <string name="supported_formats_hint">支持：.mp4、.m4a（H.264 / H.265 / AAC）</string>
     <string name="error_incompatible_format_title">格式不支持</string>
-    <string name="save_snapshots_as_jpeg">截图保存为 JPEG</string>
-    <string name="jpg_quality">JPEG 质量</string>
     <string name="undo_limit">撤销步数</string>
     <string name="theme_accent_color">主题强调色</string>
     <string name="default_export_path">默认（Movies/LosslessCut）</string>
@@ -379,7 +371,6 @@
     <string name="waveform_hide">隐藏波形</string>
     <string name="waveform_on">波形已开</string>
     <string name="waveform_off">波形已关</string>
-    <string name="snapshot_failed_reason">截图失败：%1$s</string>
     <string name="archive_incomplete_skipping_delete">归档未完成，已保留原文件</string>
     <string name="error_no_room_for_segment">此处空间不足，无法新建片段</string>
     <string name="waveform_turn_on">打开波形</string>
@@ -389,10 +380,32 @@
     <string name="orientation_landscape">横屏</string>
     <string name="archive_after_export">归档源文件</string>
     <string name="archive_after_export_desc">删除前先把原文件复制到归档目录。</string>
-    <string name="stats_chart_kept_ratio">保留率分布</string>
-    <string name="stats_chart_recent_segments">最近每次导出的片段数</string>
-    <string name="stats_chart_source_length">源视频时长排行（从长到短）</string>
-    <string name="stats_chart_hourly">按小时的导出分布</string>
+
+    <!-- 操作步数 -->
+    <string name="stats_operations_caption">操作步数</string>
+    <string name="stats_operations_value">%1$d</string>
+
+    <!-- 批量字幕匹配 -->
+    <string name="subtitle_match_entry">匹配字幕</string>
+    <string name="subtitle_match_entry_desc">按 output/ 中片段的起止时间切分字幕</string>
+    <string name="subtitle_match_title">匹配字幕</string>
+    <string name="subtitle_match_close">关闭</string>
+    <string name="subtitle_match_scan">扫描 output/</string>
+    <string name="subtitle_match_scanning">正在扫描 output/…</string>
+    <string name="subtitle_match_no_output">output/ 中没有导出的片段。</string>
+    <string name="subtitle_match_run">全部匹配</string>
+    <string name="subtitle_match_running">匹配中…</string>
+    <string name="subtitle_match_choose_subtitle">选择字幕</string>
+    <string name="subtitle_match_summary">匹配 %1$d · 未匹配 %2$d · 已写入 %3$d</string>
+    <string name="subtitle_match_unmatched_count">%1$d 个片段没有匹配到字幕</string>
+    <string name="subtitle_match_done">已匹配 %1$d 条字幕</string>
+    <string name="subtitle_match_failed">字幕匹配失败：%1$s</string>
+    <string name="subtitle_match_no_subtitle">工作目录中没有找到字幕文件。</string>
+    <string name="subtitle_match_status_matched">已匹配</string>
+    <string name="subtitle_match_status_missing">未匹配</string>
+    <string name="subtitle_match_status_skipped">无时间范围</string>
+    <string name="subtitle_match_pick_source">源字幕</string>
+    <string name="subtitle_match_pick_source_desc">所有片段按文件名里的起止时间从这条字幕切出。</string>
 
     <!-- 合并 -->
     <string name="merge_mode">合并片段</string>
@@ -407,8 +420,8 @@
     <string name="subtitle_export_done_count">已保存字幕 %1$d 个</string>
     <string name="stats_time_saved_caption">剪辑节省的时长</string>
     <string name="stats_storage_saved_caption">节省的存储</string>
-    <string name="stats_time_saved_value">%1$d 分钟</string>
-    <string name="stats_time_saved_value_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="stats_time_saved_value">%1$d mins</string>
+    <string name="stats_time_saved_value_hours">%1$d h %2$d mins</string>
     <string name="stats_storage_saved_value">%1$s GB</string>
     <string name="stats_storage_saved_value_mb">%1$s MB</string>
     <string name="stats_clear_data">清空统计数据</string>

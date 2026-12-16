@@ -31,8 +31,6 @@ class AppPreferences @Inject constructor(
 
     private object PreferencesKeys {
         val UNDO_LIMIT = intPreferencesKey("undo_limit")
-        val SNAPSHOT_FORMAT = stringPreferencesKey("snapshot_format")
-        val JPG_QUALITY = intPreferencesKey("jpg_quality")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
         val CUSTOM_OUTPUT_URI = stringPreferencesKey("custom_output_uri")
         val AUTO_EXTRACT_WAVEFORMS = booleanPreferencesKey("auto_extract_waveforms")
@@ -88,30 +86,6 @@ class AppPreferences @Inject constructor(
             preferences[PreferencesKeys.UNDO_LIMIT] ?: 30
         }
 
-    val snapshotFormatFlow: Flow<String> = context.dataStore.data
-        .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
-        }
-        .map { preferences ->
-            preferences[PreferencesKeys.SNAPSHOT_FORMAT] ?: "JPEG"
-        }
-
-    val jpgQualityFlow: Flow<Int> = context.dataStore.data
-        .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
-        }
-        .map { preferences ->
-            preferences[PreferencesKeys.JPG_QUALITY] ?: 95
-        }
-
     val customOutputUriFlow: Flow<String?> = context.dataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -152,20 +126,6 @@ class AppPreferences @Inject constructor(
         require(limit in 1..100) { "Undo limit must be between 1 and 100" }
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.UNDO_LIMIT] = limit
-        }
-    }
-
-    suspend fun setSnapshotFormat(format: String) {
-        require(format in setOf("PNG", "JPEG")) { "Snapshot format must be PNG or JPEG" }
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.SNAPSHOT_FORMAT] = format
-        }
-    }
-
-    suspend fun setJpgQuality(quality: Int) {
-        require(quality in 1..100) { "JPG quality must be between 1 and 100" }
-        context.dataStore.edit { preferences ->
-            preferences[PreferencesKeys.JPG_QUALITY] = quality
         }
     }
 
@@ -358,7 +318,7 @@ class AppPreferences @Inject constructor(
         const val DEFAULT_FRAME_STEP = 5
         const val MIN_FRAME_STEP = 1
         const val MAX_FRAME_STEP = 30
-        const val DEFAULT_CACHE_CAPACITY_MB = 250
+        const val DEFAULT_CACHE_CAPACITY_MB = 1000
         const val MIN_CACHE_CAPACITY_MB = 50
         const val MAX_CACHE_CAPACITY_MB = 1000
         const val DEFAULT_CACHE_RETENTION_DAYS = 30

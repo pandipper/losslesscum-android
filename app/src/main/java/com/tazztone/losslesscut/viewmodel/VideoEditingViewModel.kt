@@ -15,7 +15,6 @@ import com.tazztone.losslesscut.domain.repository.IVideoEditingRepository
 import com.tazztone.losslesscut.domain.di.IoDispatcher
 import com.tazztone.losslesscut.domain.usecase.ClipManagementUseCase
 import com.tazztone.losslesscut.domain.usecase.ExportUseCase
-import com.tazztone.losslesscut.domain.usecase.ExtractSnapshotUseCase
 import com.tazztone.losslesscut.domain.model.FrameAnalysis
 import com.tazztone.losslesscut.domain.model.VisualDetectionConfig
 import com.tazztone.losslesscut.domain.model.VisualStrategy
@@ -144,7 +143,7 @@ class VideoEditingViewModel @Inject constructor(
     private var currentKeyframes: List<Long> = emptyList()
     
     private val exportController = ExportController(
-        useCases.exportUseCase, useCases.snapshotUseCase, preferences
+        useCases.exportUseCase
     )
     private val waveformController = WaveformController(
         repository, useCases.silenceDetectionUseCase, ioDispatcher
@@ -159,12 +158,6 @@ class VideoEditingViewModel @Inject constructor(
     private val keyframeCache = ConcurrentHashMap<String, List<Long>>()
     init {
         // Collect reactive state from controllers
-        viewModelScope.launch {
-            exportController.isSnapshotInProgress
-                .collect {
-                    updateStateInternal()
-                }
-        }
         viewModelScope.launch {
             waveformController.waveformData
                 .collect { data ->
@@ -867,7 +860,6 @@ class VideoEditingViewModel @Inject constructor(
                 selectedSegmentId = snapshot.selectedSegmentId,
                 canUndo = snapshot.canUndo,
                 canRedo = snapshot.canRedo,
-                isSnapshotInProgress = exportController.isSnapshotInProgress.value,
                 detectionPreviewRanges = _detectionPreviewRanges.value,
                 selectedAudioTrackIndex = selectedAudioTrackOrdinal(snapshot.clips.getOrNull(snapshot.selectedClipIndex)),
                 playbackSpeed = currentPlaybackSpeed,
@@ -1077,7 +1069,8 @@ class VideoEditingViewModel @Inject constructor(
                 keptMs = keptMs,
                 openedAtMs = sessionOpenedAtMs,
                 exportedAtMs = System.currentTimeMillis(),
-                bytesSaved = bytesSaved
+                bytesSaved = bytesSaved,
+                operationCount = editingSession.historyDepth
             )
         )
     }
@@ -1354,41 +1347,6 @@ class VideoEditingViewModel @Inject constructor(
         waveformController.cancelJobs()
     }
 
-    fun extractSnapshot(positionMs: Long) {
-        viewModelScope.launch(ioDispatcher) {
-            val clip = stateMutex.withLock { 
-                currentClips.getOrNull(selectedClipIndex) 
-            }
-            if (clip == null) {
-                stateMutex.withLock { updateStateInternal() }
-                return@launch
-            }
-            
-            // Note: exportController.isSnapshotInProgress is observed to update UI state
-            val result = exportController.extractSnapshot(clip, positionMs)
-            
-            when (result) {
-                is ExtractSnapshotUseCase.Result.Success -> {
-                    _uiEvents.send(VideoEditingEvent.ShowToast(UiText.StringResource(R.string.snapshot_saved, result.fileName)))
-                }
-                is ExtractSnapshotUseCase.Result.Failure -> {
-                    // Carry the underlying reason through: "snapshot failed" alone gives the user
-                    // nothing to act on, and the three failure points (no frame decoded, output
-                    // folder not writable, write failed) need different fixes.
-                    Log.w("VideoEditingViewModel", "Snapshot failed: ${result.error}")
-                    _uiEvents.send(
-                        VideoEditingEvent.ShowToast(
-                            UiText.StringResource(R.string.snapshot_failed_reason, result.error)
-                        )
-                    )
-                }
-                null -> {} // already in progress
-            }
-            
-            stateMutex.withLock { updateStateInternal() }
-        }
-    }
-
     fun saveSession() {
         sessionSaveJob?.cancel()
         sessionSaveJob = viewModelScope.launch(ioDispatcher) {
@@ -1525,7 +1483,6 @@ private fun ExportUseCase.Result.Phase.toUiText(): UiText = when (this) {
 data class VideoEditingUseCases @Inject constructor(
     val clipManagementUseCase: ClipManagementUseCase,
     val exportUseCase: ExportUseCase,
-    val snapshotUseCase: ExtractSnapshotUseCase,
     val silenceDetectionUseCase: SilenceDetectionUseCase,
     val sessionUseCase: SessionUseCase,
     val segmentDetector: SegmentDetectorUseCase

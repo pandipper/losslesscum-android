@@ -1,11 +1,6 @@
 package com.tazztone.losslesscut.ui.compose.settings
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,8 +83,6 @@ fun SettingsScreen(
     onLanguageChanged: (String) -> Unit,
     onAccentColorChanged: (String) -> Unit,
     onUndoLimitChanged: (Int) -> Unit = {},
-    onSnapshotFormatChanged: (Boolean) -> Unit = {},
-    onJpgQualityChanged: (Int) -> Unit = {},
     onDeleteOriginalAfterExportChanged: (Boolean) -> Unit = {},
     onArchiveAfterExportChanged: (Boolean) -> Unit = {},
     onDefaultOrientationChanged: (String) -> Unit = {},
@@ -110,8 +103,6 @@ fun SettingsScreen(
     LaunchedEffect(scrollState.value) {
         onScrollChanged(scrollState.value)
     }
-
-    val isJpeg = uiState.snapshotFormat == "JPEG"
 
     Box(
         modifier = Modifier
@@ -202,15 +193,6 @@ fun SettingsScreen(
                     archiveFolderName = uiState.archiveFolderName,
                     onPickFolder = onPickArchiveFolder,
                     onResetFolder = onResetArchiveFolder
-                )
-
-                SettingsDivider()
-
-                SnapshotFormatSetting(
-                    isJpeg = isJpeg,
-                    jpgQuality = uiState.jpgQuality,
-                    onFormatChanged = onSnapshotFormatChanged,
-                    onQualityChanged = onJpgQualityChanged
                 )
             }
 
@@ -681,67 +663,6 @@ fun ArchiveFolderSetting(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun SnapshotFormatSetting(
-    isJpeg: Boolean,
-    jpgQuality: Int,
-    onFormatChanged: (Boolean) -> Unit,
-    onQualityChanged: (Int) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.save_snapshots_as_jpeg),
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = !isJpeg,
-                onClick = { onFormatChanged(false) },
-                label = { Text(stringResource(R.string.format_png_lossless)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
-
-            FilterChip(
-                selected = isJpeg,
-                onClick = { onFormatChanged(true) },
-                label = { Text(stringResource(R.string.format_jpeg_compressed)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
-        }
-
-        AnimatedVisibility(
-            visible = isJpeg,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            Column(modifier = Modifier.padding(top = 12.dp)) {
-                SettingSliderWithPresets(
-                    title = stringResource(R.string.jpg_quality),
-                    description = "Compression quality for saved JPEG snapshots.",
-                    currentValue = jpgQuality,
-                    displayValue = "$jpgQuality%",
-                    valueRange = 1f..100f,
-                    presets = listOf(75 to "75%", 85 to "85%", 95 to "95%", 100 to "100%"),
-                    onValueChanged = onQualityChanged
-                )
             }
         }
     }

@@ -315,7 +315,7 @@ class AnalysisCacheImpl @Inject constructor(
         private const val WAVEFORM_HEADER_BYTES = Int.SIZE_BYTES + Long.SIZE_BYTES + Float.SIZE_BYTES + Int.SIZE_BYTES
         private const val VISUAL_HEADER_BYTES = Int.SIZE_BYTES + Int.SIZE_BYTES
         private const val MIN_FRAME_ANALYSIS_BYTES = Long.SIZE_BYTES + Double.SIZE_BYTES + Double.SIZE_BYTES + 2L
-        private const val DEFAULT_MAX_SIZE_BYTES = 250L * 1024L * 1024L // 250 MiB
+        private const val DEFAULT_MAX_SIZE_BYTES = 1000L * 1024L * 1024L // 1000 MiB (1 GB)
         private const val DEFAULT_MAX_AGE_DAYS = 30
         private const val MS_PER_DAY = 86_400_000L
         private const val MAX_WAVEFORM_SAMPLES = 50_000_000

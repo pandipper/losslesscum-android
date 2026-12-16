@@ -81,7 +81,6 @@ class VideoEditingStateTest {
         assertEquals(30f, state.videoFps)
         assertFalse(state.isAudioOnly)
         assertTrue(state.hasAudioTrack)
-        assertFalse(state.isSnapshotInProgress)
         assertTrue(state.detectionPreviewRanges.isEmpty())
         assertTrue(state.availableTracks.isEmpty())
         assertEquals(0, state.selectedAudioTrackIndex)

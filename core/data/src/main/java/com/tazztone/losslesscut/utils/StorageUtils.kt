@@ -196,41 +196,6 @@ class StorageUtils @Inject constructor(
         return null
     }
 
-    suspend fun createImageOutputUri(fileName: String): Uri? {
-        val customUriString = preferences.customOutputUriFlow.first()
-        if (customUriString != null) {
-            val customUri = Uri.parse(customUriString)
-            val parentDoc = DocumentFile.fromTreeUri(context, customUri)
-            if (parentDoc == null || !parentDoc.exists() || !parentDoc.canWrite()) return null
-            val mimeType = if (fileName.endsWith(".jpeg", ignoreCase = true) || fileName.endsWith(".jpg", ignoreCase = true)) "image/jpeg" else "image/png"
-            return try {
-                parentDoc.createFile(mimeType, fileName)?.uri
-            } catch (_: SecurityException) {
-                null
-            }
-        }
-
-        val resolver = context.contentResolver
-        val imageCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-
-        val mimeType = if (fileName.endsWith(".jpeg", ignoreCase = true) || fileName.endsWith(".jpg", ignoreCase = true)) "image/jpeg" else "image/png"
-
-        val newImageDetails = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/LosslessCut")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        }
-
-        return resolver.insert(imageCollection, newImageDetails)
-    }
-
     @Suppress("TooGenericExceptionCaught")
     suspend fun deleteOutput(uri: Uri): Boolean = withContext(ioDispatcher) {
         try {
@@ -240,22 +205,6 @@ class StorageUtils @Inject constructor(
         } catch (e: Exception) {
             Log.w("StorageUtils", "Failed to delete output URI from ${uri.authority}", e)
             false
-        }
-    }
-
-    fun finalizeImage(uri: Uri) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val updatedDetails = ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }
-            try {
-                resolver.update(uri, updatedDetails, null, null)
-            } catch (e: UnsupportedOperationException) {
-                Log.d("StorageUtils", "Skipping IS_PENDING update for non-MediaStore URI from ${uri.authority}", e)
-            } catch (e: SecurityException) {
-                Log.w("StorageUtils", "No permission to finalize URI from ${uri.authority}", e)
-            }
         }
     }
 

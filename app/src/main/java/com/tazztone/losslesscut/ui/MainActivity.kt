@@ -15,7 +15,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,7 +27,6 @@ import com.tazztone.losslesscut.domain.model.SessionSummary
 import com.tazztone.losslesscut.domain.usecase.SessionUseCase
 import com.tazztone.losslesscut.ui.compose.dashboard.MainDashboardScreen
 import com.tazztone.losslesscut.ui.compose.settings.SettingsBottomSheetDialogFragment
-import com.tazztone.losslesscut.ui.compose.splash.SplashOverlay
 import com.tazztone.losslesscut.ui.compose.theme.LosslessCutTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -149,7 +147,6 @@ class MainActivity : BaseActivity() {
             val accentColorName by preferences.accentColorFlow.collectAsStateWithLifecycle(
                 initialValue = preferences.getAccentColorSync()
             )
-            var showSplash by remember { mutableStateOf(savedInstanceState == null) }
 
             LosslessCutTheme(accentColorName = accentColorName) {
                 MainDashboardScreen(
@@ -169,14 +166,6 @@ class MainActivity : BaseActivity() {
                     onOpenAbout = ::showAboutDialog,
                     onResumeSession = ::resumeSession,
                     onRemoveSession = ::removeSession
-                )
-
-                // Drawn over the dashboard rather than as a separate screen: the dashboard is
-                // already composed underneath, so when the overlay fades out there is nothing left
-                // to inflate and the handoff cannot show a blank frame.
-                SplashOverlay(
-                    visible = showSplash,
-                    onFinished = { showSplash = false }
                 )
             }
         }

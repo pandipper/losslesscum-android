@@ -8,7 +8,9 @@ import androidx.annotation.OptIn
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.fragment.NavHostFragment
 import com.tazztone.losslesscut.R
@@ -60,7 +62,7 @@ class VideoEditingActivity : BaseActivity() {
         }
 
         hideSystemUI()
-        applyDefaultOrientation()
+        observeOrientationPreference()
 
         val sessionId = intent.getStringExtra(EXTRA_SESSION_ID)
             ?: HashUtils.sha256(videoUris.first().toString())
@@ -77,23 +79,33 @@ class VideoEditingActivity : BaseActivity() {
     }
 
     /**
-     * Applies the saved default orientation when the editor opens.
+     * Mirrors the single orientation preference into this window.
      *
-     * Only sets the request when it differs from what the window already shows, so the common case
-     * does not trigger a needless configuration change on launch.
+     * The editor's rotate button and the Settings orientation row write the same preference, so
+     * neither is more authoritative. Collecting while the activity is started applies both the
+     * current value on every resume and any change made from the Settings sheet while the editor
+     * stays on screen.
      */
-    private fun applyDefaultOrientation() {
+    private var appliedOrientation: String? = null
+
+    private fun observeOrientationPreference() {
         lifecycleScope.launch {
-            val saved = preferences.getDefaultOrientation()
-            val currentlyLandscape = resources.configuration.orientation ==
-                android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            val wantLandscape = saved == AppPreferences.ORIENTATION_LANDSCAPE
-            if (wantLandscape == currentlyLandscape) return@launch
-            requestedOrientation = if (wantLandscape) {
-                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            } else {
-                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                preferences.defaultOrientationFlow.collect { saved ->
+                    applyOrientationPreference(saved)
+                }
             }
+        }
+    }
+
+    private fun applyOrientationPreference(saved: String) {
+        if (saved == appliedOrientation) return
+        appliedOrientation = saved
+        val wantLandscape = saved == AppPreferences.ORIENTATION_LANDSCAPE
+        requestedOrientation = if (wantLandscape) {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
@@ -116,13 +128,13 @@ class VideoEditingActivity : BaseActivity() {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
         intent.putExtra(EXTRA_RESUME_POSITION_MS, playheadMs)
-        requestedOrientation = target
 
         lifecycleScope.launch {
             preferences.setDefaultOrientation(
                 if (goingLandscape) AppPreferences.ORIENTATION_LANDSCAPE
                 else AppPreferences.ORIENTATION_PORTRAIT
             )
+            requestedOrientation = target
         }
     }
 

@@ -47,6 +47,7 @@ class AppPreferences @Inject constructor(
         val ARCHIVE_AFTER_EXPORT = booleanPreferencesKey("archive_after_export")
         val MERGE_SEGMENTS_DEFAULT = booleanPreferencesKey("merge_segments_default")
         val SUBTITLE_RULES = stringPreferencesKey("subtitle_number_rules")
+        val STANDARDIZE_EXPORT_NAMES = booleanPreferencesKey("standardize_export_names")
     }
 
     private val sharedPrefs = context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
@@ -336,6 +337,26 @@ class AppPreferences @Inject constructor(
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_RULES] =
                 Json.encodeToString(ListSerializer(String.serializer()), rules)
+        }
+    }
+
+    /**
+     * Whether exported videos and matched clips are renamed to `{number}_{timecode}`.
+     *
+     * On by default. It only changes the base name; the timecode is always kept. Subtitle sidecars
+     * follow the video name either way.
+     */
+    val standardizeFileNamesFlow: Flow<Boolean> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.STANDARDIZE_EXPORT_NAMES] ?: true
+        }
+
+    suspend fun setStandardizeFileNames(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.STANDARDIZE_EXPORT_NAMES] = enabled
         }
     }
 

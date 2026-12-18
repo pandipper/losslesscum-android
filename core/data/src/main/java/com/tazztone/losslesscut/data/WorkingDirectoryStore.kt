@@ -3,10 +3,14 @@ package com.tazztone.losslesscut.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
+import com.tazztone.losslesscut.domain.model.ExportFileNaming
+import com.tazztone.losslesscut.domain.model.OutputFolders
 import com.tazztone.losslesscut.domain.model.WorkingDirectoryEntry
 import kotlinx.coroutines.Dispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -136,6 +140,10 @@ class WorkingDirectoryStore @Inject constructor(
         )
 
         val entries = mutableListOf<WorkingDirectoryEntry>()
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(
+            treeUri,
+            DocumentsContract.getTreeDocumentId(treeUri)
+        ).toString()
         runCatching {
             context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                 val idIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
@@ -155,7 +163,8 @@ class WorkingDirectoryStore @Inject constructor(
                         displayName = name,
                         kind = kind,
                         lastModifiedMs = if (cursor.isNull(modIdx)) 0L else cursor.getLong(modIdx),
-                        sizeBytes = if (cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx)
+                        sizeBytes = if (cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx),
+                        parentUri = parentUri
                     )
                 }
             }
@@ -167,11 +176,14 @@ class WorkingDirectoryStore @Inject constructor(
     }
 
     /**
-     * Recursively scans the granted tree for videos and subtitles, skipping archive folders.
+     * Recursively scans the granted tree for videos and source subtitles.
      *
-     * The home list only needs the top level, but subtitle matching has to see clips exported
-     * into `output/` and source subtitles kept in any sub-folder. `archive/` is skipped because
-     * archived originals are not candidates for another match.
+     * `archive/` is skipped entirely because archived originals are not candidates for another
+     * match. `output/with_subtitle/` is skipped entirely because it holds finished video+subtitle
+     * pairs; scanning it again would offer those clips for matching when a source subtitle could
+     * not be archived. In `output/` (and a custom export folder) videos are still collected,
+     * because an exported clip is what a pending source subtitle is matched against, but its
+     * subtitles are skipped: split subtitles live there.
      */
     suspend fun scanEntriesRecursive(): List<WorkingDirectoryEntry> = withContext(Dispatchers.IO) {
         val treeUri = getTreeUri() ?: return@withContext emptyList()
@@ -186,15 +198,25 @@ class WorkingDirectoryStore @Inject constructor(
             DocumentsContract.Document.COLUMN_SIZE
         )
 
+        // A custom output or archive folder may sit inside the tree under any name, so its
+        // document id is compared as well; the name checks below cover the managed folders.
+        val customOutputId = runCatching {
+            preferences.customOutputUriFlow.first()?.let {
+                folderDocumentId(Uri.parse(it))
+            }
+        }.getOrNull()?.takeIf { it != rootId }
+        val archiveId = getArchiveTreeUri()?.let { folderDocumentId(it) }?.takeIf { it != rootId }
+
         val entries = mutableListOf<WorkingDirectoryEntry>()
-        val pending = ArrayDeque<String>()
-        pending.add(rootId)
+        val pending = ArrayDeque<Pair<String, Boolean>>()
+        pending.add(rootId to false)
 
         while (pending.isNotEmpty()) {
-            val parentId = pending.removeLast()
+            val (parentId, insideOutput) = pending.removeLast()
             val childrenUri = runCatching {
                 DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
             }.getOrNull() ?: continue
+            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId).toString()
 
             runCatching {
                 context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
@@ -211,18 +233,27 @@ class WorkingDirectoryStore @Inject constructor(
 
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                             if (name.equals(ARCHIVE_DIR_NAME, ignoreCase = true)) continue
-                            pending.add(documentId)
+                            if (documentId == archiveId) continue
+                            if (name.equals(OutputFolders.WITH_SUBTITLE, ignoreCase = true)) continue
+                            val childInsideOutput = insideOutput ||
+                                name.equals(OUTPUT_DIR_NAME, ignoreCase = true) ||
+                                documentId == customOutputId
+                            pending.add(documentId to childInsideOutput)
                             continue
                         }
 
                         val kind = classify(mime, name) ?: continue
+                        // Split subtitles live in output folders; scanning them again would pair
+                        // them with clips they were cut from and duplicate the batch.
+                        if (kind == WorkingDirectoryEntry.Kind.SUBTITLE && insideOutput) continue
                         val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
                         entries += WorkingDirectoryEntry(
                             uri = childUri.toString(),
                             displayName = name,
                             kind = kind,
                             lastModifiedMs = if (cursor.isNull(modIdx)) 0L else cursor.getLong(modIdx),
-                            sizeBytes = if (cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx)
+                            sizeBytes = if (cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx),
+                            parentUri = parentUri
                         )
                     }
                 }
@@ -284,31 +315,48 @@ class WorkingDirectoryStore @Inject constructor(
      * throws when source and destination live on different providers or volumes, which is the common
      * case when the archive is a separate folder grant.
      */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
     suspend fun archiveFile(sourceUri: Uri, displayName: String): Boolean = withContext(Dispatchers.IO) {
         val archiveUri = getArchiveTreeUri() ?: return@withContext false
         val parent = DocumentFile.fromTreeUri(context, archiveUri) ?: return@withContext false
         if (!parent.exists() || !parent.canWrite()) return@withContext false
 
         var target: DocumentFile? = null
+        var complete = false
         try {
-            target = parent.createFile("application/octet-stream", displayName)
-                ?: return@withContext false
+            // Never overwrite an older archived copy with the same name.
+            target = parent.createFile(
+                "application/octet-stream",
+                uniqueOutputName(parent, displayName)
+            ) ?: return@withContext false
             val input = context.contentResolver.openInputStream(sourceUri)
                 ?: return@withContext false
+            var copied = 0L
             input.use { source ->
                 val output = context.contentResolver.openOutputStream(target.uri)
                     ?: return@withContext false
-                output.use { dest -> source.copyTo(dest) }
+                output.use { dest ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read < 0) break
+                        dest.write(buffer, 0, read)
+                        copied += read
+                    }
+                }
             }
-            target.exists() && target.length() > 0
+            // Byte-for-byte check before the original may be removed: a truncated copy is worse
+            // than no archive, and providers report their size only after the stream is closed.
+            val archivedSize = target.length()
+            complete = copied > 0 && archivedSize == copied
+            complete
         } catch (e: Exception) {
             false
         } finally {
-            // A created-but-not-filled document must never survive: it shows up in the archive as a
-            // 0-byte entry with the right name, which is worse than no archive at all because the
-            // user reads it as "the copy happened".
+            // A failed or truncated copy must not survive: it shows up in the archive with the
+            // right name, which the user reads as "the copy happened".
             val created = target
-            if (created != null && (!created.exists() || created.length() == 0L)) {
+            if (created != null && !complete) {
                 runCatching { created.delete() }
             }
         }
@@ -322,8 +370,102 @@ class WorkingDirectoryStore @Inject constructor(
      */
     suspend fun archiveAndRemove(sourceUri: Uri, displayName: String): Boolean = withContext(Dispatchers.IO) {
         if (!archiveFile(sourceUri, displayName)) return@withContext false
-        runCatching { context.contentResolver.delete(sourceUri, null, null) }.isSuccess
+        runCatching {
+            if (DocumentsContract.isDocumentUri(context, sourceUri)) {
+                DocumentsContract.deleteDocument(context.contentResolver, sourceUri)
+            } else {
+                context.contentResolver.delete(sourceUri, null, null) > 0
+            }
+        }.getOrDefault(false)
     }
+
+    /** Finds or creates a child folder under a tree document URI. */
+    suspend fun ensureChildFolder(parentUri: Uri, name: String): Uri? = withContext(Dispatchers.IO) {
+        val parent = DocumentFile.fromTreeUri(context, parentUri) ?: return@withContext null
+        ensureChildDirectory(parent, name)?.uri
+    }
+
+    /** Names of the files and folders directly inside [folderUri]. */
+    suspend fun listChildNames(folderUri: Uri): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            DocumentFile.fromTreeUri(context, folderUri)?.listFiles()?.mapNotNull { it.name }
+        }.getOrNull().orEmpty()
+    }
+
+    /**
+     * Returns [name] when it is free in [folder], otherwise `name_1`, `name_2`, ... before the
+     * extension. Used to keep the archive from overwriting an older copy.
+     */
+    fun uniqueOutputName(folder: DocumentFile, name: String): String {
+        val existing = folder.listFiles()
+            .filter { !it.isDirectory }
+            .mapNotNull { it.name }
+        return ExportFileNaming.uniqueName(name, existing)
+    }
+
+    /**
+     * Moves a document into [targetParentUri] and renames it to [targetName].
+     *
+     * Uses `DocumentsContract.moveDocument`, which is a metadata operation inside one provider,
+     * so a large video is never copied. Returns the final display name, or null when the provider
+     * refuses the move; the caller then leaves the video where it is.
+     */
+    suspend fun moveDocument(
+        sourceUri: Uri,
+        sourceParentUri: Uri,
+        targetParentUri: Uri,
+        targetName: String
+    ): String? = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val moved = runCatching {
+            DocumentsContract.moveDocument(resolver, sourceUri, sourceParentUri, targetParentUri)
+        }.getOrNull() ?: return@withContext null
+        val renamed = runCatching {
+            DocumentsContract.renameDocument(resolver, moved, targetName)
+        }.getOrNull()
+        val finalUri = renamed ?: moved
+        runCatching {
+            resolver.query(
+                finalUri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: targetName
+    }
+
+    /** Renames a document that is already in its target folder. */
+    suspend fun renameDocument(documentUri: Uri, targetName: String): String? = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val renamed = runCatching {
+            DocumentsContract.renameDocument(resolver, documentUri, targetName)
+        }.getOrNull() ?: return@withContext null
+        runCatching {
+            resolver.query(
+                renamed,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull() ?: targetName
+    }
+
+    /**
+     * Document id of the folder a stored output/archive URI points at.
+     *
+     * A managed folder is stored as a document URI scoped to the working tree (where
+     * `getDocumentId` gives the sub-folder), while a manually picked folder is a pure tree URI
+     * (where only `getTreeDocumentId` applies).
+     */
+    private fun folderDocumentId(uri: Uri): String? =
+        runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+            ?: runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
 
     private fun classify(mime: String, name: String): WorkingDirectoryEntry.Kind? = when {
         mime.startsWith("video/") -> WorkingDirectoryEntry.Kind.VIDEO

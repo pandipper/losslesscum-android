@@ -13,7 +13,18 @@ public interface IVideoEditingRepository {
         trackId: Int? = null,
         onProgress: ((WaveformResult) -> Unit)? = null
     ): WaveformResult?
-    public suspend fun createMediaOutputUri(fileName: String, isAudio: Boolean): String?
+    /**
+     * Creates the output document for an export.
+     *
+     * [subFolder] optionally names a child of the output root (`with_subtitle`); null writes into
+     * the root itself.
+     */
+    public suspend fun createMediaOutputUri(
+        fileName: String,
+        isAudio: Boolean,
+        subFolder: String? = null
+    ): String?
+    public suspend fun getDisplayName(uriString: String): String?
     public suspend fun deleteOutput(uri: String): Boolean
     public fun finalizeVideo(uri: String)
     public fun finalizeAudio(uri: String)

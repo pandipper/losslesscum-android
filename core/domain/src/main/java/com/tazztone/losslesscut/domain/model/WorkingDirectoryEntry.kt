@@ -11,7 +11,9 @@ public data class WorkingDirectoryEntry(
     public val displayName: String,
     public val kind: Kind,
     public val lastModifiedMs: Long = 0L,
-    public val sizeBytes: Long = 0L
+    public val sizeBytes: Long = 0L,
+    /** Tree-scoped URI of the folder holding this entry; needed to move a matched video. */
+    public val parentUri: String? = null
 ) {
     public enum class Kind { VIDEO, AUDIO, SUBTITLE }
 

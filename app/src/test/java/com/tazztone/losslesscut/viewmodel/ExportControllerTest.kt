@@ -52,7 +52,10 @@ class ExportControllerTest {
             keepVideo = false,
             rotationOverride = 90,
             mergeSegments = true,
-            selectedTracks = listOf(1, 2)
+            selectedTracks = listOf(1, 2),
+            numberRules = listOf("abc"),
+            standardizeFileNames = false,
+            withSubtitle = true
         )
 
         exportController.exportSegments(clips, selectedIndex, settings)
@@ -68,5 +71,8 @@ class ExportControllerTest {
         assertEquals(settings.rotationOverride, capturedParams.rotationOverride)
         assertEquals(settings.mergeSegments, capturedParams.mergeSegments)
         assertEquals(settings.selectedTracks, capturedParams.selectedTracks)
+        assertEquals(settings.numberRules, capturedParams.numberRules)
+        assertEquals(settings.standardizeFileNames, capturedParams.standardizeFileNames)
+        assertEquals(settings.withSubtitle, capturedParams.withSubtitle)
     }
 }

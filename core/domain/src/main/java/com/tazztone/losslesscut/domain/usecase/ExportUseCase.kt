@@ -74,7 +74,10 @@ public class ExportUseCase @Inject constructor(
         val rotationOverride: Int?,
         val mergeSegments: Boolean,
         val selectedTracks: List<Int>? = null,
-        val deleteOriginalAfterExport: Boolean = false
+        val deleteOriginalAfterExport: Boolean = false,
+        val numberRules: List<String> = emptyList(),
+        val standardizeFileNames: Boolean = true,
+        val withSubtitle: Boolean = false
     )
 
     public fun execute(params: Params): Flow<Result> = flow {
@@ -120,8 +123,11 @@ public class ExportUseCase @Inject constructor(
         val names = OutputNaming(
             extension = extension,
             combinedBaseName = nameOwner.fileName.substringBeforeLast("."),
-            combined = params.mergeSegments
+            combined = params.mergeSegments,
+            rules = params.numberRules,
+            standardize = params.standardizeFileNames
         )
+        val subFolder = ExportPlanner.subFolderFor(params.withSubtitle)
 
         val createdUris = mutableListOf<String>()
         val files = mutableListOf<ExportedFile>()
@@ -135,7 +141,7 @@ public class ExportUseCase @Inject constructor(
                 emit(Result.Progress(progress, Result.Phase.SavingSegment(index + 1, groups.size)))
 
                 val fileName = names.next(clip.fileName, group)
-                val outputUri = repository.createMediaOutputUri(fileName, !params.keepVideo)
+                val outputUri = repository.createMediaOutputUri(fileName, !params.keepVideo, subFolder)
                 if (outputUri == null) {
                     // Name the file and the likely cause. "Failed to create output file" alone
                     // told the user nothing: the usual reason is a custom export folder whose SAF
@@ -151,9 +157,14 @@ public class ExportUseCase @Inject constructor(
                 val result = writeGroup(params, clip, group, outputUri)
                 result.fold(
                     onSuccess = {
+                        // Providers may rename on collision; the sidecar must follow the name
+                        // the video actually got, not the one that was requested.
+                        val actualName = repository.getDisplayName(outputUri) ?: fileName
+                        names.markUsed(fileName)
+                        names.markUsed(actualName)
                         files += ExportedFile(
                             uri = outputUri,
-                            fileName = fileName,
+                            fileName = actualName,
                             ranges = group.segments.map { it.startMs..it.endMs },
                             durationMs = group.durationMs
                         )
@@ -262,37 +273,54 @@ public class ExportUseCase @Inject constructor(
     }
 
     /**
-     * Names each output file, keeping the names unique.
+     * Names each output file.
      *
-     * Combined mode keeps the historical `<clip>_merged.<ext>`. Per-group mode needs one name per
-     * file, and two clips in the same playlist can share a base name, so a running counter is
-     * appended only when a name has already been used — the first export of a playlist still gets
-     * the plain name a user expects.
+     * Combined mode keeps `<clip>_merged.<ext>`, a single segment gets the timecode suffix. Names
+     * already handed out in this run are avoided even when the provider cannot list the just-
+     * created file yet (MediaStore hides pending rows), and the storage layer additionally resolves
+     * collisions against files that were in the target folder before this export.
      */
     private class OutputNaming(
         private val extension: String,
         private val combinedBaseName: String,
-        private val combined: Boolean
+        private val combined: Boolean,
+        private val rules: List<String>,
+        private val standardize: Boolean
     ) {
         private val used = mutableSetOf<String>()
 
         fun next(clipFileName: String, group: ExportGroup): String {
-            val base = if (combined) combinedBaseName else clipFileName.substringBeforeLast(".")
-            val candidate = if (group.segments.size > 1 || combined) {
-                "${base}_merged.$extension"
-            } else {
-                val segment = group.segments.first()
-                "${base}_${TimeUtils.formatFilenameDuration(segment.startMs)}" +
-                    "-${TimeUtils.formatFilenameDuration(segment.endMs)}.$extension"
+            val candidate = when {
+                combined -> ExportFileNaming.mergedFileName(
+                    sourceFileName = "$combinedBaseName.$extension",
+                    rules = rules,
+                    extension = extension,
+                    standardize = standardize
+                )
+                group.segments.size > 1 -> ExportFileNaming.mergedFileName(
+                    sourceFileName = clipFileName,
+                    rules = rules,
+                    extension = extension,
+                    standardize = standardize
+                )
+                else -> {
+                    val segment = group.segments.first()
+                    ExportFileNaming.segmentFileName(
+                        sourceFileName = clipFileName,
+                        rules = rules,
+                        extension = extension,
+                        startMs = segment.startMs,
+                        endMs = segment.endMs,
+                        standardize = standardize
+                    )
+                }
             }
-            if (used.add(candidate)) return candidate
+            return ExportFileNaming.uniqueName(candidate, used)
+        }
 
-            var counter = 2
-            while (true) {
-                val numbered = "${candidate.substringBeforeLast(".")}_$counter.$extension"
-                if (used.add(numbered)) return numbered
-                counter++
-            }
+        /** Records the name a file actually ended up with, which may differ from the requested one. */
+        fun markUsed(fileName: String) {
+            used.add(fileName)
         }
     }
 

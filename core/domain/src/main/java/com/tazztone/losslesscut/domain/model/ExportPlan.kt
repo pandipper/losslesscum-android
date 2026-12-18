@@ -70,4 +70,11 @@ public object ExportPlanner {
     /** How many files [plan] would produce, without building the groups. */
     public fun outputFileCount(clips: List<MediaClip>, mergeSegments: Boolean): Int =
         plan(clips, mergeSegments).size
+
+    /**
+     * The sub-folder an export belongs in: `with_subtitle` when a subtitle is attached to the
+     * session, the plain output folder otherwise.
+     */
+    public fun subFolderFor(withSubtitle: Boolean): String? =
+        if (withSubtitle) OutputFolders.WITH_SUBTITLE else null
 }

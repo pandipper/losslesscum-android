@@ -31,7 +31,8 @@ data class SettingsUiState(
     val archiveFolderName: String? = null,
     val isClearingCache: Boolean = false,
     val cacheClearSuccessMessage: Boolean = false,
-    val subtitleRules: List<String> = com.tazztone.losslesscut.domain.model.SubtitleNumberRules.DEFAULT_RULES
+    val subtitleRules: List<String> = com.tazztone.losslesscut.domain.model.SubtitleNumberRules.DEFAULT_RULES,
+    val standardizeFileNames: Boolean = true
 )
 
 @HiltViewModel
@@ -106,6 +107,12 @@ class SettingsViewModel @Inject constructor(
             }
         }
 
+        viewModelScope.launch {
+            preferences.standardizeFileNamesFlow.collect { enabled ->
+                _uiState.update { it.copy(standardizeFileNames = enabled) }
+            }
+        }
+
         refreshCacheUsage()
         refreshArchiveFolderName()
     }
@@ -173,6 +180,12 @@ class SettingsViewModel @Inject constructor(
     fun setArchiveAfterExport(enabled: Boolean) {
         viewModelScope.launch(ioDispatcher) {
             preferences.setArchiveAfterExport(enabled)
+        }
+    }
+
+    fun setStandardizeFileNames(enabled: Boolean) {
+        viewModelScope.launch(ioDispatcher) {
+            preferences.setStandardizeFileNames(enabled)
         }
     }
 

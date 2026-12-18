@@ -69,12 +69,25 @@ public object SubtitleTimecode {
 /**
  * The built-in number extraction rules. Users may edit the list; the timeline regex is not
  * editable because the exporter owns that format.
+ *
+ * Order is priority: FC2 PPV first, then exact 5-letter + 3-digit numbers, then the wider
+ * 2-6-letter + 3-5-digit range, and finally a bare FC2 fallback without PPV.
  */
 public object SubtitleNumberRules {
+    public const val FC2_PPV_RULE: String =
+        """(?<![a-z0-9])fc2[\s\-_]*ppv[\s\-_]*(\d{5,9})(?![a-z0-9])"""
+    public const val FIVE_LETTER_RULE: String =
+        """(?<![a-z0-9])([a-z]{5})[\s\-_]*(\d{3})(?![a-z0-9])"""
+    public const val FLEXIBLE_RULE: String =
+        """(?<![a-z0-9])([a-z]{2,6})[\s\-_]*(\d{3,5})(?![a-z0-9])"""
+    public const val FC2_PLAIN_RULE: String =
+        """(?<![a-z0-9])fc2[\s\-_]*(\d{5,9})(?![a-z0-9])"""
+
     public val DEFAULT_RULES: List<String> = listOf(
-        """(?<![a-z0-9])fc2[-_]?(?:ppv[-_]?)?\d{5,8}(?!\d)""",
-        """(?<![a-z0-9])(?:t28|[a-z]{2,6})[-_]?\d{3,5}(?!\d)""",
-        """(?<![a-z0-9])(?:\d{6}[-_]\d{2,3}|(?:1pondo|carib|heyzo)[-_]?\d{4,7})(?!\d)"""
+        FC2_PPV_RULE,
+        FIVE_LETTER_RULE,
+        FLEXIBLE_RULE,
+        FC2_PLAIN_RULE
     )
 }
 
@@ -96,12 +109,23 @@ public object SubtitleNumberExtractor {
         return null
     }
 
+    /**
+     * Produces the canonical pairing key from a raw rule match.
+     *
+     * FC2 with PPV always becomes `FC2-PPV-<digits>`; everything else becomes
+     * `<UPPERCASE LETTERS>-<digits>`. Separators (spaces, underscores, hyphens) are dropped so
+     * `huntb 123`, `HUNTB_123` and `HUNTB-123` all share one key.
+     */
     public fun normalize(raw: String): String {
-        return raw.uppercase()
-            .replace('_', '-')
-            .replace(Regex("[-_]?PPV[-_]?"), "-")
-            .replace(Regex("-+"), "-")
-            .trim('-')
+        val cleaned = raw.uppercase().trim()
+        val fc2 = Regex("""FC2[\s\-_]*(PPV)?[\s\-_]*(\d+)""").find(cleaned)
+        if (fc2 != null) {
+            val digits = fc2.groupValues[2]
+            return if (fc2.groupValues[1].isNotEmpty()) "FC2-PPV-$digits" else "FC2-$digits"
+        }
+        val standard = Regex("""([A-Z]+)[\s\-_]*(\d+)""").find(cleaned)
+        if (standard != null) return "${standard.groupValues[1]}-${standard.groupValues[2]}"
+        return cleaned.replace(Regex("""[\s\-_]+"""), "-")
     }
 
     public fun isValidPattern(pattern: String): Boolean =
@@ -115,7 +139,8 @@ public data class SubtitleClip(
     public val uri: String,
     public val displayName: String,
     public val timeRange: ClipTimeRange,
-    public val numberMatch: SubtitleNumberMatch
+    public val numberMatch: SubtitleNumberMatch,
+    public val parentUri: String? = null
 ) {
     public val outputFileName: String
         get() = displayName.substringBeforeLast('.') + ".srt"
@@ -139,6 +164,136 @@ public data class SubtitlePair(
 )
 
 /**
+ * Managed sub-folder names used by both export flows.
+ */
+public object OutputFolders {
+    public const val ROOT: String = "output"
+    public const val WITH_SUBTITLE: String = "with_subtitle"
+}
+
+/**
+ * Builds exported file names from the detected number and the clip timecode.
+ *
+ * Both export flows use these helpers so a clip and its subtitle always end up with the same
+ * base name. Without a detected number the original base name is kept.
+ */
+public object ExportFileNaming {
+    /**
+     * The normalized number of a file name, with the timecode masked so its digits can never be
+     * mistaken for part of a number.
+     */
+    public fun numberKey(fileName: String, rules: List<String>): String? {
+        val timecode = SubtitleTimecode.find(fileName)
+        val searchable = if (timecode == null) {
+            fileName
+        } else {
+            fileName.replaceRange(
+                timecode.range,
+                " ".repeat(timecode.range.last - timecode.range.first + 1)
+            )
+        }
+        return SubtitleNumberExtractor.extract(searchable, rules)?.normalized
+    }
+
+    /** `{normalizedKey}_{start}-{end}.{ext}`, falling back to the original base name. */
+    public fun segmentFileName(
+        sourceFileName: String,
+        rules: List<String>,
+        extension: String,
+        startMs: Long,
+        endMs: Long,
+        standardize: Boolean
+    ): String {
+        val base = baseName(sourceFileName, rules, standardize)
+        return "${base}_${TimeUtils.formatFilenameDuration(startMs)}-" +
+            "${TimeUtils.formatFilenameDuration(endMs)}.$extension"
+    }
+
+    /** `{normalizedKey}_merged.{ext}`, falling back to the original base name. */
+    public fun mergedFileName(
+        sourceFileName: String,
+        rules: List<String>,
+        extension: String,
+        standardize: Boolean
+    ): String {
+        val base = baseName(sourceFileName, rules, standardize)
+        return "${base}_merged.$extension"
+    }
+
+    /**
+     * Renames a matched clip from the number and the timecode already present in its name.
+     * Without the switch, or without a number, the original name is returned unchanged.
+     */
+    public fun standardizedClipFileName(
+        displayName: String,
+        rules: List<String>,
+        standardize: Boolean
+    ): String {
+        if (!standardize) return displayName
+        val key = numberKey(displayName, rules) ?: return displayName
+        val extension = extensionOf(displayName)
+        val suffix = if (extension.isEmpty()) "" else ".$extension"
+        val timecode = SubtitleTimecode.find(displayName)
+            ?: return "$key$suffix"
+        val timecodeText = displayName.substring(timecode.range)
+        return "${key}_$timecodeText$suffix"
+    }
+
+    /** Adds `_1`, `_2`, ... before the extension for collision handling. */
+    public fun appendSuffix(fileName: String, index: Int): String {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot > 0) {
+            "${fileName.substring(0, dot)}_$index${fileName.substring(dot)}"
+        } else {
+            "${fileName}_$index"
+        }
+    }
+
+    /**
+     * Returns [desired] when no existing name collides with it (case-insensitive), otherwise the
+     * first free `_1`, `_2`, ... variant.
+     */
+    public fun uniqueName(desired: String, existing: Collection<String>): String {
+        val taken = existing.map { it.lowercase() }.toSet()
+        if (desired.lowercase() !in taken) return desired
+        var index = 1
+        while (true) {
+            val candidate = appendSuffix(desired, index)
+            if (candidate.lowercase() !in taken) return candidate
+            index++
+        }
+    }
+
+    /**
+     * Like [uniqueName], but also keeps the matching `.srt` name free so a video and its subtitle
+     * can share one base name without either overwriting an older file.
+     */
+    public fun uniquePairName(desired: String, existing: Collection<String>): String {
+        val taken = existing.map { it.lowercase() }.toSet()
+        fun free(candidate: String): Boolean {
+            val sidecar = candidate.substringBeforeLast('.') + ".srt"
+            return candidate.lowercase() !in taken && sidecar.lowercase() !in taken
+        }
+        if (free(desired)) return desired
+        var index = 1
+        while (true) {
+            val candidate = appendSuffix(desired, index)
+            if (free(candidate)) return candidate
+            index++
+        }
+    }
+
+    private fun baseName(sourceFileName: String, rules: List<String>, standardize: Boolean): String {
+        val original = sourceFileName.substringBeforeLast('.')
+        if (!standardize) return original
+        return numberKey(sourceFileName, rules) ?: original
+    }
+
+    private fun extensionOf(displayName: String): String =
+        displayName.substringAfterLast('.', "")
+}
+
+/**
  * Classifies scanned entries and pairs clips with source subtitles by normalized number.
  */
 public object SubtitlePairing {
@@ -157,7 +312,7 @@ public object SubtitlePairing {
                 " ".repeat(timecode.range.last - timecode.range.first + 1)
             )
             val number = SubtitleNumberExtractor.extract(searchable, rules) ?: return@mapNotNull null
-            SubtitleClip(entry.uri, entry.displayName, timecode.timeRange, number)
+            SubtitleClip(entry.uri, entry.displayName, timecode.timeRange, number, entry.parentUri)
         }
 
         val subtitles = entries.mapNotNull { entry ->

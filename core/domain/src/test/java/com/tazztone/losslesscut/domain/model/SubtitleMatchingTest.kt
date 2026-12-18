@@ -48,9 +48,33 @@ public class SubtitleMatchingTest {
     }
 
     @Test
-    public fun `normalization upper-cases and removes ppv markers`() {
+    public fun `normalization upper-cases and keeps the FC2 PPV marker`() {
         assertEquals("MIDA-014", SubtitleNumberExtractor.normalize("mida_014"))
-        assertEquals("FC2-1234567", SubtitleNumberExtractor.normalize("fc2_ppv_1234567"))
+        assertEquals("FC2-PPV-1234567", SubtitleNumberExtractor.normalize("fc2_ppv_1234567"))
+    }
+
+    @Test
+    public fun `fc2 ppv rule wins over the plain fc2 fallback`() {
+        val match = SubtitleNumberExtractor.extract("FC2-PPV 5101234 1080p", rules)
+        assertEquals("FC2-PPV-5101234", match?.normalized)
+    }
+
+    @Test
+    public fun `plain fc2 stays as a low priority fallback`() {
+        val match = SubtitleNumberExtractor.extract("fc2 1234567", rules)
+        assertEquals("FC2-1234567", match?.normalized)
+    }
+
+    @Test
+    public fun `five letter rule takes priority over the flexible rule`() {
+        val match = SubtitleNumberExtractor.extract("huntb 123", rules)
+        assertEquals("HUNTB-123", match?.normalized)
+    }
+
+    @Test
+    public fun `separators are ignored when normalizing`() {
+        assertEquals("HUNTB-123", SubtitleNumberExtractor.normalize("huntb 123"))
+        assertEquals("HUNTB-123", SubtitleNumberExtractor.normalize("HUNTB_123"))
     }
 
     @Test
@@ -111,6 +135,111 @@ public class SubtitleMatchingTest {
         assertEquals("MIDA-014_09m40s556ms-15m40s556ms.srt", clip.outputFileName)
         assertEquals(580_556L, clip.timeRange.startMs)
         assertEquals(940_556L, clip.timeRange.endMs)
+    }
+
+    @Test
+    public fun `standardized segment names use the number and the new timecode`() {
+        assertEquals(
+            "MIDA-014_00s-01s.mp4",
+            ExportFileNaming.segmentFileName("RTX_mida-014_source.mp4", rules, "mp4", 0L, 1_000L, true)
+        )
+    }
+
+    @Test
+    public fun `segment names fall back to the original base without a number`() {
+        assertEquals(
+            "plain clip_00s-01s.mp4",
+            ExportFileNaming.segmentFileName("plain clip.mp4", rules, "mp4", 0L, 1_000L, true)
+        )
+        assertEquals(
+            "RTX_mida-014_source_00s-01s.mp4",
+            ExportFileNaming.segmentFileName("RTX_mida-014_source.mp4", rules, "mp4", 0L, 1_000L, false)
+        )
+    }
+
+    @Test
+    public fun `merged names keep the merged marker`() {
+        assertEquals(
+            "MIDA-014_merged.mp4",
+            ExportFileNaming.mergedFileName("RTX_mida-014_source.mp4", rules, "mp4", true)
+        )
+        assertEquals(
+            "RTX_mida-014_source_merged.mp4",
+            ExportFileNaming.mergedFileName("RTX_mida-014_source.mp4", rules, "mp4", false)
+        )
+    }
+
+    @Test
+    public fun `standardized clip names keep the timecode range`() {
+        assertEquals(
+            "MIDA-014_09m40s556ms-15m40s556ms.mp4",
+            ExportFileNaming.standardizedClipFileName(
+                "RTX_mida-014_09m40s556ms-15m40s556ms.mp4",
+                rules,
+                true
+            )
+        )
+        assertEquals(
+            "RTX_mida-014_09m40s556ms-15m40s556ms.mp4",
+            ExportFileNaming.standardizedClipFileName(
+                "RTX_mida-014_09m40s556ms-15m40s556ms.mp4",
+                rules,
+                false
+            )
+        )
+    }
+
+    @Test
+    public fun `the number key ignores timecode digits`() {
+        assertEquals(
+            "MIDA-014",
+            ExportFileNaming.numberKey("MIDA-014_09m40s556ms-15m40s556ms.mp4", rules)
+        )
+        assertNull(ExportFileNaming.numberKey("clip_09m40s556ms-15m40s556ms.mp4", rules))
+    }
+
+    @Test
+    public fun `collision suffix goes before the extension`() {
+        assertEquals("MIDA-014_1.mp4", ExportFileNaming.appendSuffix("MIDA-014.mp4", 1))
+        assertEquals("MIDA-014_2", ExportFileNaming.appendSuffix("MIDA-014", 2))
+    }
+
+    @Test
+    public fun `unique names append the first free suffix`() {
+        assertEquals(
+            "MIDA-014.mp4",
+            ExportFileNaming.uniqueName("MIDA-014.mp4", emptyList())
+        )
+        assertEquals(
+            "MIDA-014_1.mp4",
+            ExportFileNaming.uniqueName("MIDA-014.mp4", listOf("mida-014.MP4"))
+        )
+        assertEquals(
+            "MIDA-014_2.mp4",
+            ExportFileNaming.uniqueName(
+                "MIDA-014.mp4",
+                listOf("MIDA-014.mp4", "MIDA-014_1.mp4")
+            )
+        )
+    }
+
+    @Test
+    public fun `unique pair names also keep the subtitle name free`() {
+        assertEquals(
+            "MIDA-014.mp4",
+            ExportFileNaming.uniquePairName("MIDA-014.mp4", emptyList())
+        )
+        assertEquals(
+            "MIDA-014_1.mp4",
+            ExportFileNaming.uniquePairName("MIDA-014.mp4", listOf("MIDA-014.srt"))
+        )
+        assertEquals(
+            "MIDA-014_2.mp4",
+            ExportFileNaming.uniquePairName(
+                "MIDA-014.mp4",
+                listOf("MIDA-014.mp4", "MIDA-014_1.srt")
+            )
+        )
     }
 
     private fun entry(name: String, kind: WorkingDirectoryEntry.Kind) =

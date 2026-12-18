@@ -5,6 +5,7 @@ import com.tazztone.losslesscut.domain.model.SegmentAction
 import com.tazztone.losslesscut.domain.model.TrimSegment
 import com.tazztone.losslesscut.domain.repository.IVideoEditingRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.toList
@@ -24,6 +25,7 @@ internal class ExportUseCaseTest {
         repository = mockk()
         useCase = ExportUseCase(repository, Dispatchers.Unconfined)
         coEvery { repository.deleteOutput(any()) } returns true
+        coEvery { repository.getDisplayName(any()) } returns null
     }
 
     @Test
@@ -41,7 +43,7 @@ internal class ExportUseCaseTest {
             mergeSegments = false
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns Result.success("path")
 
         val results = useCase.execute(params).toList()
@@ -67,7 +69,7 @@ internal class ExportUseCaseTest {
             mergeSegments = false
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns Result.failure(Exception("Cut failed"))
 
         val results = useCase.execute(params).toList()
@@ -90,7 +92,7 @@ internal class ExportUseCaseTest {
             mergeSegments = true
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessMerge(any(), any(), any(), any(), any(), any()) } returns Result.success("path")
 
         val results = useCase.execute(params).toList()
@@ -115,7 +117,7 @@ internal class ExportUseCaseTest {
             mergeSegments = true
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessMerge(any(), any(), any(), any(), any(), any()) } returns Result.success("path")
 
         val results = useCase.execute(params).toList()
@@ -138,7 +140,7 @@ internal class ExportUseCaseTest {
             mergeSegments = false
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         // First succeeds, second fails
         coEvery { repository.executeLosslessCut(any(), any(), 0, 500, any(), any(), any(), any()) } returns Result.success("path1")
         coEvery { repository.executeLosslessCut(any(), any(), 500, 1000, any(), any(), any(), any()) } returns Result.failure(Exception("Cut failed"))
@@ -164,7 +166,7 @@ internal class ExportUseCaseTest {
             mergeSegments = true
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "merge_output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "merge_output_uri"
         coEvery { repository.executeLosslessMerge(any(), any(), any(), any(), any(), any()) } returns
             Result.failure(Exception("Merge failed"))
 
@@ -187,7 +189,7 @@ internal class ExportUseCaseTest {
             mergeSegments = false
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns null
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns null
 
         val results = useCase.execute(params).toList()
 
@@ -207,7 +209,7 @@ internal class ExportUseCaseTest {
             mergeSegments = false
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } throws kotlinx.coroutines.CancellationException("Job cancelled")
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } throws kotlinx.coroutines.CancellationException("Job cancelled")
 
         useCase.execute(params).toList()
     }
@@ -225,7 +227,7 @@ internal class ExportUseCaseTest {
             rotationOverride = null,
             mergeSegments = false
         )
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns Result.success("path")
 
         val results = useCase.execute(params).toList()
@@ -251,7 +253,7 @@ internal class ExportUseCaseTest {
             mergeSegments = false
         )
         val rootCause = IllegalStateException("muxer already released")
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns
             Result.failure(java.io.IOException("Failed to finalize muxer", rootCause))
 
@@ -277,7 +279,7 @@ internal class ExportUseCaseTest {
             rotationOverride = null,
             mergeSegments = false
         )
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns null
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns null
 
         val results = useCase.execute(params).toList()
         val failure = results.last() as ExportUseCase.Result.Failure
@@ -319,6 +321,60 @@ internal class ExportUseCaseTest {
     }
 
     @Test
+    internal fun `standardized exports name the file after the number and timecode`() = runTest {
+        val clip = createDummyClip(
+            fileName = "RTX_mida-014_source.mp4",
+            segments = listOf(TrimSegment(startMs = 0, endMs = 1000, action = SegmentAction.KEEP))
+        )
+        val params = ExportUseCase.Params(
+            clips = listOf(clip),
+            selectedClipIndex = 0,
+            keepAudio = true,
+            keepVideo = true,
+            rotationOverride = null,
+            mergeSegments = false,
+            numberRules = com.tazztone.losslesscut.domain.model.SubtitleNumberRules.DEFAULT_RULES,
+            standardizeFileNames = true
+        )
+
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
+        coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            Result.success("path")
+
+        useCase.execute(params).toList()
+
+        coVerify {
+            repository.createMediaOutputUri("MIDA-014_00s-01s.mp4", false, null)
+        }
+    }
+
+    @Test
+    internal fun `exports with a subtitle ask for the with_subtitle subfolder`() = runTest {
+        val clip = createDummyClip(segments = listOf(
+            TrimSegment(startMs = 0, endMs = 500, action = SegmentAction.KEEP)
+        ))
+        val params = ExportUseCase.Params(
+            clips = listOf(clip),
+            selectedClipIndex = 0,
+            keepAudio = true,
+            keepVideo = true,
+            rotationOverride = null,
+            mergeSegments = false,
+            withSubtitle = true
+        )
+
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
+        coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            Result.success("path")
+
+        useCase.execute(params).toList()
+
+        coVerify {
+            repository.createMediaOutputUri(any(), false, "with_subtitle")
+        }
+    }
+
+    @Test
     internal fun `execute passes deleteOriginalAfterExport and sourceUris on success`() = runTest {
         val clip = createDummyClip(uri = "content://test/video.mp4", segments = listOf(
             TrimSegment(startMs = 0, endMs = 500, action = SegmentAction.KEEP)
@@ -333,7 +389,7 @@ internal class ExportUseCaseTest {
             deleteOriginalAfterExport = true
         )
 
-        coEvery { repository.createMediaOutputUri(any(), any()) } returns "output_uri"
+        coEvery { repository.createMediaOutputUri(any(), any(), any()) } returns "output_uri"
         coEvery { repository.executeLosslessCut(any(), any(), any(), any(), any(), any(), any(), any()) } returns Result.success("path")
 
         val results = useCase.execute(params).toList()

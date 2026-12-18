@@ -1,6 +1,7 @@
 package com.tazztone.losslesscut.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -141,5 +142,11 @@ internal class ExportPlanTest {
     internal fun `an empty playlist plans nothing`() {
         assertTrue(ExportPlanner.plan(emptyList(), mergeSegments = false).isEmpty())
         assertTrue(ExportPlanner.plan(emptyList(), mergeSegments = true).isEmpty())
+    }
+
+    @Test
+    internal fun `exports with a subtitle go into the with_subtitle folder`() {
+        assertEquals("with_subtitle", ExportPlanner.subFolderFor(withSubtitle = true))
+        assertNull(ExportPlanner.subFolderFor(withSubtitle = false))
     }
 }

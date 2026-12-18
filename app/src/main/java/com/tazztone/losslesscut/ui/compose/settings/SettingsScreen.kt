@@ -85,6 +85,7 @@ fun SettingsScreen(
     onUndoLimitChanged: (Int) -> Unit = {},
     onDeleteOriginalAfterExportChanged: (Boolean) -> Unit = {},
     onArchiveAfterExportChanged: (Boolean) -> Unit = {},
+    onStandardizeFileNamesChanged: (Boolean) -> Unit = {},
     onDefaultOrientationChanged: (String) -> Unit = {},
     onAutoExtractWaveformsChanged: (Boolean) -> Unit = {},
     onVisualFrameStepChanged: (Int) -> Unit = {},
@@ -198,6 +199,13 @@ fun SettingsScreen(
                     archiveFolderName = uiState.archiveFolderName,
                     onPickFolder = onPickArchiveFolder,
                     onResetFolder = onResetArchiveFolder
+                )
+
+                SettingsDivider()
+
+                StandardizeFileNamesSetting(
+                    enabled = uiState.standardizeFileNames,
+                    onToggled = onStandardizeFileNamesChanged
                 )
             }
 
@@ -769,6 +777,36 @@ fun DeleteOriginalDefaultSetting(
         Spacer(modifier = Modifier.width(8.dp))
         Switch(
             checked = deleteOriginal,
+            onCheckedChange = onToggled
+        )
+    }
+}
+
+@Composable
+fun StandardizeFileNamesSetting(
+    enabled: Boolean,
+    onToggled: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.setting_standardize_file_names),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.setting_standardize_file_names_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = enabled,
             onCheckedChange = onToggled
         )
     }

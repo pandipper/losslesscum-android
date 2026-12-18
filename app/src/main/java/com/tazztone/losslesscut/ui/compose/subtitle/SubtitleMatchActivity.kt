@@ -67,10 +67,11 @@ class SubtitleMatchActivity : ComponentActivity() {
             LaunchedEffect(Unit) { viewModel.startScanIfNeeded() }
             LaunchedEffect(state.writtenCount) {
                 val count = state.writtenCount ?: return@LaunchedEffect
-                val message = if (state.failed) {
-                    getString(R.string.subtitle_match_failed)
-                } else {
-                    getString(R.string.subtitle_match_done, count)
+                val message = when {
+                    state.failed -> getString(R.string.subtitle_match_failed)
+                    state.moveFailedCount > 0 -> getString(R.string.subtitle_match_done, count) +
+                        "\n" + getString(R.string.subtitle_match_move_failed, state.moveFailedCount)
+                    else -> getString(R.string.subtitle_match_done, count)
                 }
                 Toast.makeText(this@SubtitleMatchActivity, message, Toast.LENGTH_SHORT).show()
                 finish()

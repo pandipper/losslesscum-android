@@ -113,6 +113,8 @@
     <string name="setting_delete_original_default_desc">导出后请求删除源文件，系统会先弹窗确认。</string>
     <string name="setting_archive_after_export">导出后归档原文件</string>
     <string name="setting_archive_after_export_desc">删除前先把原文件复制到归档目录。需先在下方设置归档目录。</string>
+    <string name="setting_standardize_file_names">标准化导出文件名</string>
+    <string name="setting_standardize_file_names_desc">用识别到的番号加时间码重命名导出片段及其字幕，时间码始终保留。</string>
     <string name="about_version">LosslessCut Mobile v%1$s</string>
     <string name="about_engine_title">媒体引擎</string>
     <string name="about_engine_desc">Android MediaCodec &amp; MediaMuxer（硬件加速）</string>
@@ -395,6 +397,7 @@
     <string name="subtitle_match_running">正在写入…</string>
     <string name="subtitle_match_done">已保存 %1$d 个字幕</string>
     <string name="subtitle_match_failed">字幕匹配失败</string>
+    <string name="subtitle_match_move_failed">%1$d 个视频未能移动到 output/with_subtitle/，字幕已写入视频原位置</string>
     <string name="subtitle_match_select_all">全选</string>
     <string name="subtitle_match_clear_all">取消全选</string>
     <string name="subtitle_match_confirm">写入字幕</string>

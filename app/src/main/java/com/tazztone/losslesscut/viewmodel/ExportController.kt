@@ -27,7 +27,10 @@ class ExportController(
             rotationOverride = settings.rotationOverride,
             mergeSegments = settings.mergeSegments,
             selectedTracks = settings.selectedTracks,
-            deleteOriginalAfterExport = settings.deleteOriginalAfterExport
+            deleteOriginalAfterExport = settings.deleteOriginalAfterExport,
+            numberRules = settings.numberRules,
+            standardizeFileNames = settings.standardizeFileNames,
+            withSubtitle = settings.withSubtitle
         )
         return exportUseCase.execute(params)
     }

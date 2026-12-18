@@ -1095,8 +1095,14 @@ class VideoEditingViewModel @Inject constructor(
             // An empty sidecar is still correct: that file simply has no dialogue. Writing it keeps
             // the one-to-one naming intact, which is what a player relies on to pair them up.
             val content = com.tazztone.losslesscut.domain.model.SrtCodec.serialize(cues)
-            val sidecarName = file.fileName.substringBeforeLast('.') + ".srt"
-            val uri = runCatching { writer.writeSubtitleSidecar(sidecarName, content) }.getOrNull()
+            val uri = runCatching {
+                writer.writeSubtitleSidecarBeside(
+                    android.net.Uri.parse(file.uri),
+                    file.fileName,
+                    content,
+                    com.tazztone.losslesscut.domain.model.OutputFolders.WITH_SUBTITLE
+                )
+            }.getOrNull()
             if (uri != null) written++
         }
         if (written > 0) {
@@ -1216,7 +1222,14 @@ class VideoEditingViewModel @Inject constructor(
                     currentClips to selectedClipIndex
                 }
 
-                exportController.exportSegments(clips, clipIndex, settings).collect { result ->
+                val exportSettings = settings.copy(
+                    numberRules = runCatching { preferences.subtitleRulesFlow.first() }
+                        .getOrDefault(emptyList()),
+                    standardizeFileNames = runCatching { preferences.standardizeFileNamesFlow.first() }
+                        .getOrDefault(true),
+                    withSubtitle = activeSubtitle != null
+                )
+                exportController.exportSegments(clips, clipIndex, exportSettings).collect { result ->
                     when (result) {
                         is ExportUseCase.Result.Progress -> {
                             _uiState.value = VideoEditingUiState.Loading(
@@ -1494,5 +1507,8 @@ data class ExportSettings(
     val rotationOverride: Int?,
     val mergeSegments: Boolean,
     val selectedTracks: List<Int>? = null,
-    val deleteOriginalAfterExport: Boolean = false
+    val deleteOriginalAfterExport: Boolean = false,
+    val numberRules: List<String> = emptyList(),
+    val standardizeFileNames: Boolean = true,
+    val withSubtitle: Boolean = false
 )

@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.documentfile.provider.DocumentFile
 import com.tazztone.losslesscut.data.AppPreferences
+import com.tazztone.losslesscut.domain.model.ExportFileNaming
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tazztone.losslesscut.domain.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
@@ -56,6 +57,26 @@ class StorageUtils @Inject constructor(
     }
 
     /**
+     * Display name of the document behind [uri], or null when the provider does not report one.
+     *
+     * Subtitle sidecars use the name the provider actually assigned, which may differ from the
+     * requested one when the target folder already had a file with that name.
+     */
+    suspend fun getDisplayNameOrNull(uri: Uri): String? = withContext(ioDispatcher) {
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
+    /**
      * Byte size of the document behind [uri], or 0 when the provider does not report one.
      *
      * Feeds the "storage saved" statistic. A provider is free to omit `COLUMN_SIZE` (some cloud
@@ -85,11 +106,20 @@ class StorageUtils @Inject constructor(
      *   created pending and finalized after the muxer finishes. This one *does* show up in the
      *   gallery, because that is what a default export should do.
      *
+     * When [subFolder] is set, the file is created inside that child folder (created on demand).
+     * A name collision in the target folder is resolved with `_1`, `_2`, ... before the extension
+     * instead of overwriting or letting the provider invent its own name.
+     *
      * A `.nomedia` file is deliberately not used: it only affects the scanner's directory walk, and
      * under SAF several providers refuse to create it at all, so it cannot be relied on. Choosing
      * the SAF branch is the reliable way to stay out of the gallery.
      */
-    suspend fun createMediaOutputUri(fileName: String, isAudioOnly: Boolean, suffix: String? = null): Uri? {
+    suspend fun createMediaOutputUri(
+        fileName: String,
+        isAudioOnly: Boolean,
+        suffix: String? = null,
+        subFolder: String? = null
+    ): Uri? {
         val baseName = fileName.substringBeforeLast(".")
         val extension = fileName.substringAfterLast(".", "mp4")
         val finalFileName = if (suffix != null) "${baseName}${suffix}.${extension}" else fileName
@@ -97,14 +127,7 @@ class StorageUtils @Inject constructor(
 
         val customUriString = preferences.customOutputUriFlow.first()
         if (customUriString != null) {
-            val customUri = Uri.parse(customUriString)
-            val parentDoc = DocumentFile.fromTreeUri(context, customUri)
-            if (parentDoc == null || !parentDoc.exists() || !parentDoc.canWrite()) return null
-            return try {
-                parentDoc.createFile(mimeType, finalFileName)?.uri
-            } catch (_: SecurityException) {
-                null
-            }
+            return createCustomOutput(customUriString, finalFileName, mimeType, subFolder)
         }
 
         val resolver = context.contentResolver
@@ -122,14 +145,46 @@ class StorageUtils @Inject constructor(
             }
         }
 
-        val relativePath = if (isAudioOnly) {
+        val basePath = if (isAudioOnly) {
             Environment.DIRECTORY_MUSIC + "/LosslessCut"
         } else {
             Environment.DIRECTORY_MOVIES + "/LosslessCut"
         }
+        val relativePath = if (subFolder.isNullOrBlank()) {
+            basePath
+        } else {
+            "$basePath/$subFolder"
+        }
+
+        // MediaStore resolves duplicates by appending " (1)", which is not the `_1` the naming
+        // rule promises. Look up the names already present in the destination folder and choose
+        // the same `_1`, `_2`, ... suffix the SAF branch uses.
+        val existingNames = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                resolver.query(
+                    collection,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                    arrayOf("$relativePath/"),
+                    null
+                )?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow(
+                        MediaStore.MediaColumns.DISPLAY_NAME
+                    )
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            if (!cursor.isNull(nameIndex)) cursor.getString(nameIndex)?.let(::add)
+                        }
+                    }
+                }.orEmpty()
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val uniqueName = ExportFileNaming.uniqueName(finalFileName, existingNames)
 
         val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, finalFileName)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
@@ -142,6 +197,36 @@ class StorageUtils @Inject constructor(
 
     fun finalizeVideo(uri: Uri) {
         finalizeMedia(uri)
+    }
+
+    /** Creates an export document inside the configured SAF output folder. */
+    private fun createCustomOutput(
+        customUriString: String,
+        fileName: String,
+        mimeType: String,
+        subFolder: String?
+    ): Uri? {
+        val parentDoc = DocumentFile.fromTreeUri(context, Uri.parse(customUriString))
+            ?.takeIf { it.exists() && it.canWrite() } ?: return null
+        val folder = if (subFolder.isNullOrBlank()) {
+            parentDoc
+        } else {
+            ensureChildDirectory(parentDoc, subFolder)
+        }
+        if (folder == null || !folder.canWrite()) return null
+        return runCatching {
+            // In `with_subtitle` a sidecar is written beside the video, so the chosen name
+            // must keep both the media name and the matching `.srt` name free.
+            val reservedName = uniqueOutputName(
+                folder,
+                fileName,
+                reserveSidecar = !subFolder.isNullOrBlank()
+            )
+            val created = folder.createFile(mimeType, reservedName) ?: return@runCatching null
+            // Some providers return a bare document URI without the tree prefix; rebuild it
+            // with the tree so later operations can still find the parent folder.
+            treeScopedUri(created.uri, folder.uri)
+        }.getOrNull()
     }
 
     fun finalizeAudio(uri: Uri) {
@@ -171,8 +256,9 @@ class StorageUtils @Inject constructor(
      * track would require building the sample tables by hand, and Android's MediaMuxer has no
      * subtitle support to do it for us; a sidecar plays everywhere and is what editors load anyway.
      *
-     * Prefers the custom output folder when one is configured so the subtitle lands beside the clip;
-     * falls back to the app's own external files dir otherwise.
+     * Prefers the custom output folder when one is configured so the subtitle lands beside the clip.
+     * A name collision is resolved with `_1`, `_2`, ... before the extension; an existing file is
+     * never overwritten.
      */
     suspend fun writeSubtitleSidecar(
         fileName: String,
@@ -180,27 +266,120 @@ class StorageUtils @Inject constructor(
         targetFolderUri: Uri? = null
     ): Uri? {
         val bytes = content.toByteArray(Charsets.UTF_8)
-        val customUriString = preferences.customOutputUriFlow.first()
-        val folderUri = targetFolderUri ?: customUriString?.let { Uri.parse(it) }
+        val folderUri = targetFolderUri ?: preferences.customOutputUriFlow.first()?.let { Uri.parse(it) }
         if (folderUri != null) {
             val parentDoc = DocumentFile.fromTreeUri(context, folderUri)
             if (parentDoc != null && parentDoc.exists() && parentDoc.canWrite()) {
-                val existing = parentDoc.listFiles().firstOrNull {
-                    !it.isDirectory && it.name == fileName
-                }
-                val target = existing ?: runCatching {
-                    parentDoc.createFile("application/x-subrip", fileName)
+                val target = runCatching {
+                    val uniqueName = uniqueOutputName(parentDoc, fileName)
+                    parentDoc.createFile("application/x-subrip", uniqueName)
                 }.getOrNull()
                 if (target != null) {
                     val written = runCatching {
                         context.contentResolver.openOutputStream(target.uri)?.use { it.write(bytes) }
                     }.isSuccess
                     if (written) return target.uri
-                    if (existing == null) runCatching { target.delete() }
+                    runCatching { target.delete() }
                 }
             }
         }
         return null
+    }
+
+    /**
+     * Writes a sidecar next to an already-created video, using the video's final name.
+     *
+     * The media output and its subtitle therefore stay paired even when the target folder had a
+     * name collision and the video was saved with a `_1` suffix. The folder is derived from the
+     * video URI; providers whose document ids do not expose the parent fall back to
+     * `<custom output>/[subFolder]`. When neither yields a folder (a MediaStore video with no
+     * custom folder configured), the sidecar cannot be written and null is returned.
+     */
+    suspend fun writeSubtitleSidecarBeside(
+        videoUri: Uri,
+        videoDisplayName: String,
+        content: String,
+        subFolder: String? = null
+    ): Uri? {
+        val sidecarName = videoDisplayName.substringBeforeLast('.') + ".srt"
+        val folderUri = folderOfVideo(videoUri) ?: outputSubFolderUri(subFolder)
+        return writeSubtitleSidecar(sidecarName, content, folderUri)
+    }
+
+    /** Resolves `<custom output>/[subFolder]`, creating the child folder when needed. */
+    suspend fun outputSubFolderUri(subFolder: String?): Uri? {
+        val customUriString = preferences.customOutputUriFlow.first() ?: return null
+        val parent = DocumentFile.fromTreeUri(context, Uri.parse(customUriString)) ?: return null
+        if (!parent.exists() || !parent.canWrite()) return null
+        return if (subFolder.isNullOrBlank()) {
+            parent.uri
+        } else {
+            ensureChildDirectory(parent, subFolder)?.uri
+        }
+    }
+
+    /** Adds the tree prefix to a bare document URI returned by a provider. */
+    private fun treeScopedUri(documentUri: Uri, folderUri: Uri): Uri {
+        if (DocumentsContract.isTreeUri(documentUri)) return documentUri
+        val authority = folderUri.authority
+        val treeUri = authority?.let { value ->
+            runCatching {
+                DocumentsContract.buildTreeDocumentUri(
+                    value,
+                    DocumentsContract.getTreeDocumentId(folderUri)
+                )
+            }.getOrNull()
+        }
+        val documentId = runCatching { DocumentsContract.getDocumentId(documentUri) }.getOrNull()
+        if (treeUri == null || documentId == null) return documentUri
+        return runCatching {
+            DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+        }.getOrDefault(documentUri)
+    }
+
+    /** The SAF tree URI that contains [documentUri], or null when it is not a tree document. */
+    private fun folderOfVideo(documentUri: Uri): Uri? {
+        if (!DocumentsContract.isTreeUri(documentUri)) return null
+        val authority = documentUri.authority ?: return null
+        val treeId = DocumentsContract.getTreeDocumentId(documentUri)
+        val documentId = DocumentsContract.getDocumentId(documentUri)
+        val parentId = documentId.substringBeforeLast('/', missingDelimiterValue = "")
+        if (parentId.isEmpty()) return null
+        val treeUri = DocumentsContract.buildTreeDocumentUri(authority, treeId)
+        return if (parentId == treeId) {
+            treeUri
+        } else {
+            DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
+        }
+    }
+
+    /**
+     * Returns [name] when it is free in [folder], otherwise `name_1`, `name_2`, ... before the
+     * extension. The check is case-insensitive because some storage providers are.
+     */
+    fun uniqueOutputName(
+        folder: DocumentFile,
+        name: String,
+        reserveSidecar: Boolean = false
+    ): String {
+        val existing = folder.listFiles()
+            .filter { !it.isDirectory }
+            .mapNotNull { it.name }
+        return if (reserveSidecar) {
+            ExportFileNaming.uniquePairName(name, existing)
+        } else {
+            ExportFileNaming.uniqueName(name, existing)
+        }
+    }
+
+    /**
+     * Finds a child directory by name or creates it. `createDirectory` silently forks a name into
+     * `name (1)` on some providers, so the existing child is always looked up first.
+     */
+    fun ensureChildDirectory(parent: DocumentFile, name: String): DocumentFile? {
+        parent.listFiles().firstOrNull { it.isDirectory && it.name == name }?.let { return it }
+        val created = runCatching { parent.createDirectory(name) }.getOrNull()
+        return created ?: parent.listFiles().firstOrNull { it.isDirectory && it.name == name }
     }
 
     @Suppress("TooGenericExceptionCaught")

@@ -74,6 +74,12 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun testSetStandardizeFileNames() = runTest {
+        viewModel.setStandardizeFileNames(false)
+        coVerify { mockPrefs.setStandardizeFileNames(false) }
+    }
+
+    @Test
     fun testClearCache() = runTest {
         viewModel.clearCache()
         coVerify { mockCache.clearCache() }

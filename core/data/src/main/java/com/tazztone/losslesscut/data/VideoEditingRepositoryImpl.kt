@@ -95,8 +95,16 @@ class VideoEditingRepositoryImpl @Inject constructor(
         return waveformExtractor.extract(uri, trackId = trackId, onProgress = onProgress)
     }
 
-    override suspend fun createMediaOutputUri(fileName: String, isAudio: Boolean): String? {
-        return storageUtils.createMediaOutputUri(fileName, isAudio)?.toString()
+    override suspend fun createMediaOutputUri(
+        fileName: String,
+        isAudio: Boolean,
+        subFolder: String?
+    ): String? {
+        return storageUtils.createMediaOutputUri(fileName, isAudio, subFolder = subFolder)?.toString()
+    }
+
+    override suspend fun getDisplayName(uriString: String): String? {
+        return storageUtils.getDisplayNameOrNull(Uri.parse(uriString))
     }
 
     override suspend fun deleteOutput(uri: String): Boolean {

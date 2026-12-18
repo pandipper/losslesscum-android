@@ -114,6 +114,8 @@
     <string name="setting_delete_original_default_desc">Automatically request deletion of original media files after export. The system will prompt for confirmation before deleting.</string>
     <string name="setting_archive_after_export">Archive Originals after Export</string>
     <string name="setting_archive_after_export_desc">Copy the originals into the archive folder before they are deleted. Requires an archive folder below.</string>
+    <string name="setting_standardize_file_names">Standardize exported file names</string>
+    <string name="setting_standardize_file_names_desc">Rename clips and their subtitles to the detected number plus the timecode. The timecode is always kept.</string>
     <string name="about_version">LosslessCut Mobile v%1$s</string>
     <string name="about_engine_title">Media Engine</string>
     <string name="about_engine_desc">Android MediaCodec &amp; MediaMuxer (Hardware accelerated)</string>
@@ -396,6 +398,7 @@
     <string name="subtitle_match_running">Writing…</string>
     <string name="subtitle_match_done">Saved %1$d subtitle(s)</string>
     <string name="subtitle_match_failed">Subtitle matching failed</string>
+    <string name="subtitle_match_move_failed">%1$d video(s) could not be moved to output/with_subtitle; their subtitles were written beside them</string>
     <string name="subtitle_match_select_all">Select all</string>
     <string name="subtitle_match_clear_all">Clear all</string>
     <string name="subtitle_match_confirm">Write subtitles</string>

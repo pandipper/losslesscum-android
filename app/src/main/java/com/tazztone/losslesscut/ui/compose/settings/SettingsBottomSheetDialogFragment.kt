@@ -98,6 +98,7 @@ class SettingsBottomSheetDialogFragment : BaseComposeBottomSheetDialogFragment()
                     onUndoLimitChanged = viewModel::setUndoLimit,
                     onDeleteOriginalAfterExportChanged = viewModel::setDeleteOriginalAfterExport,
                     onArchiveAfterExportChanged = viewModel::setArchiveAfterExport,
+                    onStandardizeFileNamesChanged = viewModel::setStandardizeFileNames,
                     onDefaultOrientationChanged = viewModel::setDefaultOrientation,
                     onAutoExtractWaveformsChanged = viewModel::setAutoExtractWaveforms,
                     onVisualFrameStepChanged = viewModel::setVisualFrameStep,

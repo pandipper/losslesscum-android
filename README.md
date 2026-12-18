@@ -1,54 +1,69 @@
 <p align="center">
-  <img src="docs/readme-assets/banner.svg" width="1000" alt="LosslessCum: lossless video trimming and merging for Android">
+  <img src="docs/readme-assets/banner.png" width="1000" alt="LosslessCum：Android 上的无损视频裁剪与合并">
 </p>
 
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20Apache--2.0-blue.svg)](NOTICE)
 [![API](https://img.shields.io/badge/API-29%2B-brightgreen.svg)](https://android-arsenal.com/api?level=29)
-[![Release](https://img.shields.io/badge/release-v261209--r6-orange.svg)](https://github.com/pandipper/losslesscum-android/releases/latest)
+[![Release](https://img.shields.io/badge/release-v261218--r9-orange.svg)](https://github.com/pandipper/losslesscum-android/releases/latest)
 
-**English** | [简体中文](README.zh-CN.md)
+**简体中文** | [English](README.en.md)
 
-LosslessCum trims, splits and merges video on Android without re-encoding. Retained ranges are copied from the source stream and only the container is rewritten, so the output is bit-for-bit the same video, cut shorter.
+LosslessCum 在 Android 上完成视频裁剪、切分与合并，不做重新编码。保留的区间直接从源码流拷贝，只重写容器，导出的画面与原文件一致，只是变短了。
 
-## Why it is different
+## 与其他剪辑应用的区别
 
-Most Android editors decode every frame, re-encode the result, and hand you a smaller, softer file. Cuts here are snapped to keyframes and the samples are copied through, so an export of an 86-minute 4K source finishes in seconds and the picture never changes quality.
+多数 Android 剪辑应用逐帧解码、重新编码，交给你一个更小、更糊的文件。这里的剪切点吸附到关键帧，样本原样拷贝，因此 86 分钟的 4K 素材几秒就能导出，画质没有损失。
 
-| | Re-encoding editor | LosslessCum |
+| | 重新编码类剪辑应用 | LosslessCum |
 | --- | --- | --- |
-| Export time | Real time or slower | Seconds |
-| Output quality | Reduced | Identical to source |
-| Export size | Re-written | Only the kept ranges |
-| Battery / heat | Sustained load | Brief |
-
-## Features
-
-1. **Merge as a segment property** — put the editor in merge mode, tap the ranges that belong together, and they leave as one file. Merging does not export anything; it only changes how the next export is written. Groups are counted per clip, so one session can still produce several files.
-2. **One subtitle file per output** — with an external subtitle loaded, each exported clip gets its own sidecar `.srt`, cut to exactly the ranges in that file and named to match it, so players pair them up by name.
-3. **Lifetime totals on the dashboard** — alongside the per-edit averages, the home screen keeps a running total of time removed by cutting and storage not written. Long-press the circular-arrow icon to clear the history.
-4. **Session-scoped source handling** — keep, archive or delete the original in the same pass as the export. Outputs go to `output/`, archived sources to `archive/`. Once the export is done the editor closes to the home screen: the source is gone and there is nothing left to edit.
-5. **Indexed import and muted preview** — import indexes the container and keyframes instead of decoding frames, and editing playback is silent with the waveform generated on request. Audio/video sync work disappears while scrubbing; exports keep the original audio track.
-6. **Frame-level timeline** — two-finger pinch down to individual frames, keyframe snapping on every cut, and locked segments that hold their in and out points while neighbouring cuts are adjusted.
-7. **Adaptive layout** — in landscape the tool rail moves to the side and the timeline takes the remaining width; portrait spans the full width. Rotation preserves the editing state.
+| 导出耗时 | 等于或长于片长 | 数秒 |
+| 输出画质 | 有损失 | 与原文件一致 |
+| 导出体积 | 重新生成 | 仅保留区间 |
+| 功耗与发热 | 持续满载 | 短暂 |
 
 <p align="center">
-  <img src="docs/images/dashboard-settings-portrait.png" width="220" alt="Home screen with statistics, settings sheet and portrait editing layout">
-  <img src="docs/images/waveform-lock-multi-segment.png" width="220" alt="Waveform display with locked segments and several cuts">
-  <img src="docs/images/timeline-pinch-zoom.png" width="220" alt="Timeline zoomed in with a two-finger pinch">
+  <img src="docs/images/screenshot_portrait.webp" width="230" alt="竖屏剪辑界面：裁剪手柄、片段与波形时间轴">
+  <img src="docs/images/screenshot_smart_cut_silence.webp" width="230" alt="智能剪切：静音检测参数与检测结果预览">
+  <img src="docs/images/screenshot_landscape.webp" width="420" alt="横屏剪辑界面：侧边工具栏与时间轴">
 </p>
 
-## Usage
+## 功能特性
 
-1. **Import** — pick a video. The working folder is authorised once; exports are written to its `output/` and never enter the system gallery.
-2. **Edit** — drag the trim handles, split anywhere, rotate when the orientation metadata is wrong, or run smart cut to locate silence, scene changes, black frames or frozen passages before committing a cut.
-3. **Merge** (optional) — tap the merge icon, select the segments that belong together, tap it again to finish. The selected ranges show a numbered band on the timeline.
-4. **Export** — choose combined, per-group or per-segment output, pick the audio tracks, then keep, archive or delete the source. A single "Export complete" notice confirms it and the editor returns to the home screen.
+1. **无损裁剪与合并** — 剪切点吸附关键帧，音视频直接复制，不重新编码。合并模式把选中的片段合成一个文件；合并只改变下一次导出的写法，不触发导出。
+2. **按番号匹配字幕** — 首页的「匹配字幕」扫描工作目录，按番号把成片与外挂 `.srt` 配对，选中后把字幕按片段的起止时间切分并写入视频旁边。视频会移动到 `output/with_subtitle/` 并与字幕同名；移动失败时保持原位，字幕写在旁边并提示数量。
+3. **标准化导出文件名** — 设置里默认开启。识别番号后导出片段命名为 `{番号}_{时间码}.{ext}`，无番号时保留原基名，时间码始终保留；重名时在扩展名前追加 `_1`、`_2`。
+4. **导出分类与归档** — 带字幕的导出写入 `output/with_subtitle/`，其余写入 `output/`。导出后可保留、归档或删除原片；归档会先校验字节数一致再删除原文件，失败时保留原文件。
+5. **帧级时间轴与智能剪切** — 双指缩放至单帧，剪切点吸附关键帧；支持锁定片段、静音检测与画面检测（场景切换、黑帧、定格），检测结果可先在时间轴上预览。
+6. **自适应布局** — 横屏时工具栏移到侧边，时间轴占用剩余宽度；竖屏占满整宽。旋转后编辑状态保留。
 
-Additional tools: batch export across a playlist, multiple audio track selection, session restore for interrupted edits, and an analysis cache that keeps waveform and visual scan results between visits.
+## 使用步骤
 
-## Build
+1. **导入** — 选择视频文件。工作目录只需授权一次，成片写入其 `output/`，不进入系统相册。
+2. **编辑** — 拖动两端裁剪手柄，在任意位置切分；方向信息有误时旋转，或用智能剪切定位静音、场景变化、黑帧、冻结画面后再确认切点。
+3. **合并**（可选）— 点合并图标进入合并模式，选中要放在一起的片段，再点一次结束。被选中的片段会在时间轴上显示带编号的色带。
+4. **导出** — 选择合并为单文件、按分组输出或逐段输出，挑选音轨，随后保留、归档或删除原片。完成后提示「导出完成」，编辑器随即返回主页。
+5. **匹配字幕**（可选）— 首页点「匹配字幕」，勾选要写入的配对，点「写入字幕」。
 
-Requires JDK 17, Android SDK 36 and Gradle 9.2.1.
+其他工具：播放列表批量导出、多音轨选择、编辑中断后恢复会话，以及缓存波形与视觉扫描结果的解析缓存。
+
+## 字幕番号规则
+
+设置里的「番号规则」按顺序匹配，命中第一条即停止，默认顺序：
+
+1. FC2 PPV：`fc2 ppv 123456` → `FC2-PPV-123456`
+2. 5 位字母 + 3 位数字：`HUNTB-123` → `HUNTB-123`
+3. 2~6 位字母 + 3~5 位数字（兜底）：`ab-123` → `AB-123`
+4. 不带 PPV 的 FC2（最低优先级兜底）
+
+规则可在设置里增删改，支持正则表达式。
+
+## 下载
+
+APK 见 [最新发布](https://github.com/pandipper/losslesscum-android/releases/latest)。要求 Android 10（API 29）及以上。
+
+## 编译
+
+需要 JDK 17、Android SDK 36、Gradle 9.2.1。
 
 ```bash
 git clone https://github.com/pandipper/losslesscum-android.git
@@ -56,23 +71,19 @@ cd losslesscum-android
 ./gradlew assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Verification runs through `./scripts/dev-scripts/project-verify.sh` (Detekt, unit tests, Android Lint, coverage gate).
+APK 输出至 `app/build/outputs/apk/debug/app-debug.apk`。完整校验走 `./scripts/dev-scripts/project-verify.sh`（Detekt、单元测试、Android Lint、覆盖率门槛）。
 
-## Project layout
+## 项目结构
 
-| Path | Contents |
+| 路径 | 内容 |
 | --- | --- |
-| `:app` | UI, Compose screens, ViewModels |
-| `:core:domain` | Pure JVM models and use cases |
-| `:core:data` | Repositories, SAF storage, preferences |
-| `:engine` | `MediaExtractor` / `MediaMuxer` pipeline |
+| `:app` | 界面、Compose 页面、ViewModel |
+| `:core:domain` | 纯 JVM 模型与用例 |
+| `:core:data` | 仓库实现、SAF 存储、偏好设置 |
+| `:engine` | `MediaExtractor` / `MediaMuxer` 处理管线 |
 
-`:core:domain` has no Android dependencies, `:app` reaches `:engine` only through domain interfaces, and shared media is read and written exclusively through SAF or `ContentResolver`.
+`:core:domain` 不含 Android 依赖，`:app` 只通过领域接口访问 `:engine`，共享媒体一律经 SAF 或 `ContentResolver` 读写。
 
-## Download
+## 许可证
 
-APK from the [latest release](https://github.com/pandipper/losslesscum-android/releases/latest). Android 10 (API 29) or later.
-
-## License
-
-MIT and Apache-2.0; see [NOTICE](NOTICE) and [LICENSE](LICENSE). Built on [losslesscut-android](https://github.com/tazztone/losslesscut-android) by tazztone, which derives from [LosslessCut](https://github.com/mifi/lossless-cut) by Mikael Finstad.
+MIT 与 Apache-2.0，见 [NOTICE](NOTICE) 与 [LICENSE](LICENSE)。基于 tazztone 的 [losslesscut-android](https://github.com/tazztone/losslesscut-android) 修改，后者源自 Mikael Finstad 的 [LosslessCut](https://github.com/mifi/lossless-cut)。

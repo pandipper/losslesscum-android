@@ -102,6 +102,7 @@ fun MainDashboardScreen(
     onDismissMediaPicker: () -> Unit = {},
     onEntrySelected: (WorkingDirectoryEntry) -> Unit = {},
     onBrowseFiles: () -> Unit = {},
+    onMatchSubtitles: () -> Unit = {},
     editStats: com.tazztone.losslesscut.domain.model.EditStats =
         com.tazztone.losslesscut.domain.model.EditStats(),
     onClearStats: () -> Unit = {},
@@ -214,7 +215,8 @@ fun MainDashboardScreen(
                         HeroActionCard(
                             onLoadMedia = onLoadMedia,
                             workingDirectoryName = workingDirectoryName,
-                            onPickFolder = onPickFolder
+                            onPickFolder = onPickFolder,
+                            onMatchSubtitles = onMatchSubtitles
                         )
                         EditStatsCard(stats = editStats, onClearStats = onClearStats)
                         SupportedFormatsFooter()
@@ -249,7 +251,8 @@ fun MainDashboardScreen(
                         HeroActionCard(
                             onLoadMedia = onLoadMedia,
                             workingDirectoryName = workingDirectoryName,
-                            onPickFolder = onPickFolder
+                            onPickFolder = onPickFolder,
+                            onMatchSubtitles = onMatchSubtitles
                         )
                     }
 
@@ -461,6 +464,7 @@ private fun HeroActionCard(
     onLoadMedia: () -> Unit,
     workingDirectoryName: String? = null,
     onPickFolder: () -> Unit = {},
+    onMatchSubtitles: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -553,6 +557,14 @@ private fun HeroActionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            TextButton(onClick = onMatchSubtitles) {
+                Text(
+                    text = stringResource(R.string.subtitle_match_entry),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }

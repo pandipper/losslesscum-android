@@ -387,26 +387,30 @@
     <string name="stats_operations_value">%1$d</string>
 
     <!-- Stapelweise Untertitel-Zuordnung -->
-    <string name="subtitle_match_entry">Untertitel zuordnen</string>
-    <string name="subtitle_match_entry_desc">Untertitel passend zu den Clips in output/ schneiden</string>
-    <string name="subtitle_match_title">Untertitel zuordnen</string>
-    <string name="subtitle_match_close">Schließen</string>
-    <string name="subtitle_match_scan">output/ scannen</string>
-    <string name="subtitle_match_scanning">output/ wird gescannt…</string>
-    <string name="subtitle_match_no_output">In output/ wurden keine exportierten Clips gefunden.</string>
-    <string name="subtitle_match_run">Alle zuordnen</string>
-    <string name="subtitle_match_running">Zuordnung läuft…</string>
-    <string name="subtitle_match_choose_subtitle">Untertitel wählen</string>
-    <string name="subtitle_match_summary">%1$d zugeordnet · %2$d ohne Treffer · %3$d geschrieben</string>
-    <string name="subtitle_match_unmatched_count">%1$d Clips ohne Untertitel-Treffer</string>
-    <string name="subtitle_match_done">%1$d Untertitel zugeordnet</string>
-    <string name="subtitle_match_failed">Untertitel-Zuordnung fehlgeschlagen: %1$s</string>
-    <string name="subtitle_match_no_subtitle">Im Arbeitsordner wurden keine Untertiteldateien gefunden.</string>
-    <string name="subtitle_match_status_matched">Zugeordnet</string>
-    <string name="subtitle_match_status_missing">Kein Treffer</string>
-    <string name="subtitle_match_status_skipped">Kein Zeitbereich</string>
-    <string name="subtitle_match_pick_source">Quell-Untertitel</string>
-    <string name="subtitle_match_pick_source_desc">Alle Clips werden anhand des Zeitbereichs in ihren Namen aus diesem Untertitel geschnitten.</string>
+    <string name="subtitle_match_entry">Match subtitles</string>
+    <string name="subtitle_match_entry_desc">Match subtitles to exported clips by number</string>
+    <string name="subtitle_match_title">Match subtitles</string>
+    <string name="subtitle_match_close">Close</string>
+    <string name="subtitle_match_scanning">Scanning…</string>
+    <string name="subtitle_match_empty">No matchable items</string>
+    <string name="subtitle_match_running">Writing…</string>
+    <string name="subtitle_match_done">Saved %1$d subtitle(s)</string>
+    <string name="subtitle_match_failed">Subtitle matching failed</string>
+    <string name="subtitle_match_select_all">Select all</string>
+    <string name="subtitle_match_clear_all">Clear all</string>
+    <string name="subtitle_match_confirm">Write subtitles</string>
+
+    <!-- Untertitel-Nummernregeln -->
+    <string name="category_subtitle">Subtitles</string>
+    <string name="subtitle_rules_title">Number rules</string>
+    <string name="subtitle_rules_desc">Extraction rules applied in order; the first hit wins.</string>
+    <string name="subtitle_rules_add">Add rule</string>
+    <string name="subtitle_rules_edit">Edit rule</string>
+    <string name="subtitle_rules_delete">Delete rule</string>
+    <string name="subtitle_rules_pattern">Regular expression</string>
+    <string name="subtitle_rules_save">Save</string>
+    <string name="subtitle_rules_invalid">Invalid regular expression</string>
+    <string name="subtitle_rules_empty">No rules</string>
 
     <!-- Zusammenführen -->
     <string name="merge_mode">Segmente zusammenführen</string>

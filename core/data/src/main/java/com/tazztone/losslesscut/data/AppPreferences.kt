@@ -20,6 +20,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 import com.tazztone.losslesscut.domain.cache.IAnalysisCache
+import com.tazztone.losslesscut.domain.model.SubtitleNumberRules
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "lossless_cut_prefs")
 
@@ -42,6 +46,7 @@ class AppPreferences @Inject constructor(
         val DEFAULT_ORIENTATION = stringPreferencesKey("default_orientation")
         val ARCHIVE_AFTER_EXPORT = booleanPreferencesKey("archive_after_export")
         val MERGE_SEGMENTS_DEFAULT = booleanPreferencesKey("merge_segments_default")
+        val SUBTITLE_RULES = stringPreferencesKey("subtitle_number_rules")
     }
 
     private val sharedPrefs = context.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
@@ -307,6 +312,30 @@ class AppPreferences @Inject constructor(
     suspend fun setMergeSegmentsDefault(merge: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.MERGE_SEGMENTS_DEFAULT] = merge
+        }
+    }
+
+    /**
+     * User-editable number extraction rules, in order.
+     *
+     * No stored value means the built-in list has never been touched. An explicitly stored empty
+     * list is respected: deleting every rule must stay deleted instead of silently restoring the
+     * defaults on the next scan.
+     */
+    val subtitleRulesFlow: Flow<List<String>> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val raw = preferences[PreferencesKeys.SUBTITLE_RULES] ?: return@map SubtitleNumberRules.DEFAULT_RULES
+            runCatching { Json.decodeFromString(ListSerializer(String.serializer()), raw) }
+                .getOrElse { SubtitleNumberRules.DEFAULT_RULES }
+        }
+
+    suspend fun setSubtitleRules(rules: List<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_RULES] =
+                Json.encodeToString(ListSerializer(String.serializer()), rules)
         }
     }
 

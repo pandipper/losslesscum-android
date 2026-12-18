@@ -160,6 +160,7 @@ class MainActivity : BaseActivity() {
                     onDismissMediaPicker = { showMediaPicker = false },
                     onEntrySelected = { entry -> openEntry(entry) },
                     onBrowseFiles = { singleMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
+                    onMatchSubtitles = ::showSubtitleMatch,
                     editStats = editStats,
                     onClearStats = ::confirmClearStats,
                     onOpenSettings = ::showSettingsDialog,
@@ -296,6 +297,14 @@ class MainActivity : BaseActivity() {
 
     private fun showSettingsDialog() {
         SettingsBottomSheetDialogFragment().show(supportFragmentManager, "settings_bottom_sheet")
+    }
+
+    private fun showSubtitleMatch() {
+        if (workingDirectoryStore.getTreeUri() == null) {
+            selectFolderLauncher.launch(null)
+            return
+        }
+        startActivity(Intent(this, com.tazztone.losslesscut.ui.compose.subtitle.SubtitleMatchActivity::class.java))
     }
 
     private fun refreshEditStats() {

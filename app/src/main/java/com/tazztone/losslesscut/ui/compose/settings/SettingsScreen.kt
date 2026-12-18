@@ -93,12 +93,17 @@ fun SettingsScreen(
     onClearCache: () -> Unit = {},
     onPickArchiveFolder: () -> Unit = {},
     onResetArchiveFolder: () -> Unit = {},
+    onAddSubtitleRule: (String) -> Unit = {},
+    onUpdateSubtitleRule: (Int, String) -> Unit = { _, _ -> },
+    onDeleteSubtitleRule: (Int) -> Unit = {},
+    onMoveSubtitleRule: (Int, Int) -> Unit = { _, _ -> },
     onClose: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onScrollChanged: (Int) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     var showClearConfirmDialog by remember { mutableStateOf(false) }
+    var ruleDialog by remember { mutableStateOf<SubtitleRuleDialogState?>(null) }
 
     LaunchedEffect(scrollState.value) {
         onScrollChanged(scrollState.value)
@@ -283,6 +288,23 @@ fun SettingsScreen(
                 )
             }
 
+            // 📝 Subtitle matching & number rules
+            SettingsSectionCard(
+                icon = R.drawable.ic_subtitle_24,
+                title = stringResource(R.string.category_subtitle)
+            ) {
+                SubtitleRulesSetting(
+                    rules = uiState.subtitleRules,
+                    onAdd = { ruleDialog = SubtitleRuleDialogState(index = null) },
+                    onEdit = { index, pattern ->
+                        ruleDialog = SubtitleRuleDialogState(index = index, initial = pattern)
+                    },
+                    onDelete = onDeleteSubtitleRule,
+                    onMoveUp = { index -> onMoveSubtitleRule(index, -1) },
+                    onMoveDown = { index -> onMoveSubtitleRule(index, 1) }
+                )
+            }
+
             // 🎨 4. Appearance & Language Card
             SettingsSectionCard(
                 icon = R.drawable.ic_save_color_24,
@@ -334,6 +356,21 @@ fun SettingsScreen(
                 TextButton(onClick = { showClearConfirmDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
+            }
+        )
+    }
+
+    ruleDialog?.let { dialogState ->
+        SubtitleRuleDialog(
+            state = dialogState,
+            onDismiss = { ruleDialog = null },
+            onSave = { pattern ->
+                if (dialogState.index == null) {
+                    onAddSubtitleRule(pattern)
+                } else {
+                    onUpdateSubtitleRule(dialogState.index, pattern)
+                }
+                ruleDialog = null
             }
         )
     }
@@ -990,6 +1027,145 @@ private fun formatDisplayPath(uriString: String): String {
         path.contains("tree/") -> Uri.decode(path.substringAfter("tree/"))
         else -> Uri.decode(path)
     }
+}
+
+private data class SubtitleRuleDialogState(
+    val index: Int?,
+    val initial: String = ""
+)
+
+@Composable
+private fun SubtitleRulesSetting(
+    rules: List<String>,
+    onAdd: () -> Unit,
+    onEdit: (Int, String) -> Unit,
+    onDelete: (Int) -> Unit,
+    onMoveUp: (Int) -> Unit,
+    onMoveDown: (Int) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.subtitle_rules_title),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.subtitle_rules_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onAdd) {
+                Text(stringResource(R.string.subtitle_rules_add))
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        if (rules.isEmpty()) {
+            Text(
+                text = stringResource(R.string.subtitle_rules_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            rules.forEachIndexed { index, rule ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = rule,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(onClick = { onEdit(index, rule) }) {
+                        Text(stringResource(R.string.subtitle_rules_edit))
+                    }
+                    TextButton(
+                        onClick = { onMoveUp(index) },
+                        enabled = index > 0
+                    ) {
+                        Text("↑")
+                    }
+                    TextButton(
+                        onClick = { onMoveDown(index) },
+                        enabled = index < rules.lastIndex
+                    ) {
+                        Text("↓")
+                    }
+                    TextButton(onClick = { onDelete(index) }) {
+                        Text(
+                            text = stringResource(R.string.delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                if (index != rules.lastIndex) SettingsDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleRuleDialog(
+    state: SubtitleRuleDialogState,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var text by remember(state) { mutableStateOf(state.initial) }
+    val valid = com.tazztone.losslesscut.domain.model.SubtitleNumberExtractor.isValidPattern(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (state.index == null) R.string.subtitle_rules_add
+                    else R.string.subtitle_rules_edit
+                )
+            )
+        },
+        text = {
+            Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.subtitle_rules_pattern)) },
+                    singleLine = true,
+                    isError = text.isNotBlank() && !valid
+                )
+                if (text.isNotBlank() && !valid) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.subtitle_rules_invalid),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(text) },
+                enabled = valid
+            ) {
+                Text(stringResource(R.string.subtitle_rules_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable

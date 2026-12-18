@@ -167,15 +167,95 @@ class WorkingDirectoryStore @Inject constructor(
     }
 
     /**
+     * Recursively scans the granted tree for videos and subtitles, skipping archive folders.
+     *
+     * The home list only needs the top level, but subtitle matching has to see clips exported
+     * into `output/` and source subtitles kept in any sub-folder. `archive/` is skipped because
+     * archived originals are not candidates for another match.
+     */
+    suspend fun scanEntriesRecursive(): List<WorkingDirectoryEntry> = withContext(Dispatchers.IO) {
+        val treeUri = getTreeUri() ?: return@withContext emptyList()
+        val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            ?: return@withContext emptyList()
+
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+
+        val entries = mutableListOf<WorkingDirectoryEntry>()
+        val pending = ArrayDeque<String>()
+        pending.add(rootId)
+
+        while (pending.isNotEmpty()) {
+            val parentId = pending.removeLast()
+            val childrenUri = runCatching {
+                DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+            }.getOrNull() ?: continue
+
+            runCatching {
+                context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val modIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    val sizeIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
+
+                    while (cursor.moveToNext()) {
+                        val documentId = cursor.getString(idIdx) ?: continue
+                        val name = cursor.getString(nameIdx) ?: continue
+                        val mime = cursor.getString(mimeIdx) ?: continue
+
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (name.equals(ARCHIVE_DIR_NAME, ignoreCase = true)) continue
+                            pending.add(documentId)
+                            continue
+                        }
+
+                        val kind = classify(mime, name) ?: continue
+                        val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+                        entries += WorkingDirectoryEntry(
+                            uri = childUri.toString(),
+                            displayName = name,
+                            kind = kind,
+                            lastModifiedMs = if (cursor.isNull(modIdx)) 0L else cursor.getLong(modIdx),
+                            sizeBytes = if (cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx)
+                        )
+                    }
+                }
+            }
+        }
+
+        entries.sortedWith(
+            compareByDescending<WorkingDirectoryEntry> { it.lastModifiedMs }
+                .thenBy { it.displayName.lowercase() }
+        )
+    }
+
+    /**
      * Copies a subtitle file into app cache so it survives the tree grant going stale and can be
      * parsed without holding the provider open.
      */
     suspend fun readTextFile(uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                stream.readBytes().toString(Charsets.UTF_8)
+                decodeSubtitleBytes(stream.readBytes())
             }
         }.getOrNull()
+    }
+
+    private fun decodeSubtitleBytes(bytes: ByteArray): String = when {
+        bytes.size >= 3 &&
+            bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+            String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+            String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+        bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+            String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        else -> String(bytes, Charsets.UTF_8)
     }
 
 
@@ -232,6 +312,17 @@ class WorkingDirectoryStore @Inject constructor(
                 runCatching { created.delete() }
             }
         }
+    }
+
+    /**
+     * Moves a source subtitle into the archive folder after its split copies were written.
+     *
+     * The copy-then-delete order matches [archiveFile]: the original is only removed when the
+     * archived copy exists and has content.
+     */
+    suspend fun archiveAndRemove(sourceUri: Uri, displayName: String): Boolean = withContext(Dispatchers.IO) {
+        if (!archiveFile(sourceUri, displayName)) return@withContext false
+        runCatching { context.contentResolver.delete(sourceUri, null, null) }.isSuccess
     }
 
     private fun classify(mime: String, name: String): WorkingDirectoryEntry.Kind? = when {

@@ -106,6 +106,10 @@ class SettingsBottomSheetDialogFragment : BaseComposeBottomSheetDialogFragment()
                     onClearCache = viewModel::clearCache,
                     onPickArchiveFolder = { selectArchiveLauncher.launch(null) },
                     onResetArchiveFolder = viewModel::resetArchiveFolder,
+                    onAddSubtitleRule = viewModel::addSubtitleRule,
+                    onUpdateSubtitleRule = viewModel::updateSubtitleRule,
+                    onDeleteSubtitleRule = viewModel::deleteSubtitleRule,
+                    onMoveSubtitleRule = viewModel::moveSubtitleRule,
                     onClose = { dismiss() },
                     onOpenUrl = { url ->
                         runCatching {

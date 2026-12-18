@@ -174,22 +174,29 @@ class StorageUtils @Inject constructor(
      * Prefers the custom output folder when one is configured so the subtitle lands beside the clip;
      * falls back to the app's own external files dir otherwise.
      */
-    suspend fun writeSubtitleSidecar(fileName: String, content: String): Uri? {
+    suspend fun writeSubtitleSidecar(
+        fileName: String,
+        content: String,
+        targetFolderUri: Uri? = null
+    ): Uri? {
         val bytes = content.toByteArray(Charsets.UTF_8)
         val customUriString = preferences.customOutputUriFlow.first()
-        if (customUriString != null) {
-            val customUri = Uri.parse(customUriString)
-            val parentDoc = DocumentFile.fromTreeUri(context, customUri)
+        val folderUri = targetFolderUri ?: customUriString?.let { Uri.parse(it) }
+        if (folderUri != null) {
+            val parentDoc = DocumentFile.fromTreeUri(context, folderUri)
             if (parentDoc != null && parentDoc.exists() && parentDoc.canWrite()) {
-                val created = runCatching {
+                val existing = parentDoc.listFiles().firstOrNull {
+                    !it.isDirectory && it.name == fileName
+                }
+                val target = existing ?: runCatching {
                     parentDoc.createFile("application/x-subrip", fileName)
                 }.getOrNull()
-                if (created != null) {
+                if (target != null) {
                     val written = runCatching {
-                        context.contentResolver.openOutputStream(created.uri)?.use { it.write(bytes) }
+                        context.contentResolver.openOutputStream(target.uri)?.use { it.write(bytes) }
                     }.isSuccess
-                    if (written) return created.uri
-                    runCatching { created.delete() }
+                    if (written) return target.uri
+                    if (existing == null) runCatching { target.delete() }
                 }
             }
         }

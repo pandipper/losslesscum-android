@@ -61,6 +61,12 @@
             android:exported="false"
             android:theme="@style/Editor" />
 
+        <activity
+            android:name=".ui.compose.subtitle.SubtitleMatchActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+
     </application>
 
 </manifest>

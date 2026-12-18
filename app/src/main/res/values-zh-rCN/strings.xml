@@ -387,25 +387,29 @@
 
     <!-- 批量字幕匹配 -->
     <string name="subtitle_match_entry">匹配字幕</string>
-    <string name="subtitle_match_entry_desc">按 output/ 中片段的起止时间切分字幕</string>
+    <string name="subtitle_match_entry_desc">按番号匹配导出片段与字幕</string>
     <string name="subtitle_match_title">匹配字幕</string>
     <string name="subtitle_match_close">关闭</string>
-    <string name="subtitle_match_scan">扫描 output/</string>
-    <string name="subtitle_match_scanning">正在扫描 output/…</string>
-    <string name="subtitle_match_no_output">output/ 中没有导出的片段。</string>
-    <string name="subtitle_match_run">全部匹配</string>
-    <string name="subtitle_match_running">匹配中…</string>
-    <string name="subtitle_match_choose_subtitle">选择字幕</string>
-    <string name="subtitle_match_summary">匹配 %1$d · 未匹配 %2$d · 已写入 %3$d</string>
-    <string name="subtitle_match_unmatched_count">%1$d 个片段没有匹配到字幕</string>
-    <string name="subtitle_match_done">已匹配 %1$d 条字幕</string>
-    <string name="subtitle_match_failed">字幕匹配失败：%1$s</string>
-    <string name="subtitle_match_no_subtitle">工作目录中没有找到字幕文件。</string>
-    <string name="subtitle_match_status_matched">已匹配</string>
-    <string name="subtitle_match_status_missing">未匹配</string>
-    <string name="subtitle_match_status_skipped">无时间范围</string>
-    <string name="subtitle_match_pick_source">源字幕</string>
-    <string name="subtitle_match_pick_source_desc">所有片段按文件名里的起止时间从这条字幕切出。</string>
+    <string name="subtitle_match_scanning">正在扫描…</string>
+    <string name="subtitle_match_empty">当前没有可匹配项</string>
+    <string name="subtitle_match_running">正在写入…</string>
+    <string name="subtitle_match_done">已保存 %1$d 个字幕</string>
+    <string name="subtitle_match_failed">字幕匹配失败</string>
+    <string name="subtitle_match_select_all">全选</string>
+    <string name="subtitle_match_clear_all">取消全选</string>
+    <string name="subtitle_match_confirm">写入字幕</string>
+
+    <!-- 字幕番号规则 -->
+    <string name="category_subtitle">字幕</string>
+    <string name="subtitle_rules_title">番号规则</string>
+    <string name="subtitle_rules_desc">按顺序提取番号，命中第一条即停止。</string>
+    <string name="subtitle_rules_add">新增规则</string>
+    <string name="subtitle_rules_edit">编辑规则</string>
+    <string name="subtitle_rules_delete">删除规则</string>
+    <string name="subtitle_rules_pattern">正则表达式</string>
+    <string name="subtitle_rules_save">保存</string>
+    <string name="subtitle_rules_invalid">正则表达式无效</string>
+    <string name="subtitle_rules_empty">没有规则</string>
 
     <!-- 合并 -->
     <string name="merge_mode">合并片段</string>

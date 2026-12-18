@@ -30,7 +30,8 @@ data class SettingsUiState(
     val defaultOrientation: String = "portrait",
     val archiveFolderName: String? = null,
     val isClearingCache: Boolean = false,
-    val cacheClearSuccessMessage: Boolean = false
+    val cacheClearSuccessMessage: Boolean = false,
+    val subtitleRules: List<String> = com.tazztone.losslesscut.domain.model.SubtitleNumberRules.DEFAULT_RULES
 )
 
 @HiltViewModel
@@ -96,6 +97,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.archiveAfterExportFlow.collect { archive ->
                 _uiState.update { it.copy(archiveAfterExport = archive) }
+            }
+        }
+
+        viewModelScope.launch {
+            preferences.subtitleRulesFlow.collect { rules ->
+                _uiState.update { it.copy(subtitleRules = rules) }
             }
         }
 
@@ -166,6 +173,49 @@ class SettingsViewModel @Inject constructor(
     fun setArchiveAfterExport(enabled: Boolean) {
         viewModelScope.launch(ioDispatcher) {
             preferences.setArchiveAfterExport(enabled)
+        }
+    }
+
+    fun addSubtitleRule(pattern: String) {
+        if (!com.tazztone.losslesscut.domain.model.SubtitleNumberExtractor.isValidPattern(pattern)) return
+        val rules = listOf(pattern) + _uiState.value.subtitleRules
+        _uiState.update { it.copy(subtitleRules = rules) }
+        viewModelScope.launch(ioDispatcher) {
+            preferences.setSubtitleRules(rules)
+        }
+    }
+    fun updateSubtitleRule(index: Int, pattern: String) {
+        if (!com.tazztone.losslesscut.domain.model.SubtitleNumberExtractor.isValidPattern(pattern)) return
+        val current = _uiState.value.subtitleRules
+        if (index !in current.indices) return
+        val rules = current.toMutableList().apply { set(index, pattern) }
+        _uiState.update { it.copy(subtitleRules = rules) }
+        viewModelScope.launch(ioDispatcher) {
+            preferences.setSubtitleRules(rules)
+        }
+    }
+
+    fun deleteSubtitleRule(index: Int) {
+        val current = _uiState.value.subtitleRules
+        if (index !in current.indices) return
+        val rules = current.toMutableList().apply { removeAt(index) }
+        _uiState.update { it.copy(subtitleRules = rules) }
+        viewModelScope.launch(ioDispatcher) {
+            preferences.setSubtitleRules(rules)
+        }
+    }
+
+    fun moveSubtitleRule(index: Int, direction: Int) {
+        val current = _uiState.value.subtitleRules
+        val target = index + direction
+        if (index !in current.indices || target !in current.indices) return
+        val rules = current.toMutableList().apply {
+            val moved = removeAt(index)
+            add(target, moved)
+        }
+        _uiState.update { it.copy(subtitleRules = rules) }
+        viewModelScope.launch(ioDispatcher) {
+            preferences.setSubtitleRules(rules)
         }
     }
 

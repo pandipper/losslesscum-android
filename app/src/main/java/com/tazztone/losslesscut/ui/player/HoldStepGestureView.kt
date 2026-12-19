@@ -10,8 +10,8 @@ import android.view.ViewConfiguration
 
 /**
  * Transparent gesture layer over the video surface: while playback is paused, holding the left
- * half steps backwards and the right half steps forwards. Sliding sideways during the hold picks
- * the step size (1s / 5s / 10s).
+ * half steps backwards and the right half steps forwards. Sliding sideways during the hold moves
+ * through the signed step levels (-10s, -5s, -1s, +1s, +5s, +10s).
  *
  * Steps only seek — the player stays paused, so exactly one frame is decoded and shown per step.
  * The active step size is surfaced through the toolbar's 1s/5s/10s button rather than an on-video
@@ -26,14 +26,14 @@ class HoldStepGestureView @JvmOverloads constructor(
     companion object {
         private const val LONG_PRESS_DELAY_MS = 350L
 
-        /** Step sizes offered while holding, in seconds. */
-        val STEP_SECONDS = intArrayOf(1, 5, 10)
+        /** Signed step levels offered while holding, in seconds. */
+        val STEP_LEVELS = intArrayOf(-10, -5, -1, 1, 5, 10)
 
         /**
-         * Repeat interval per step size. Bigger jumps decode more frames per seek, so they repeat
+         * Repeat interval per signed level. Bigger jumps decode more frames per seek, so they repeat
          * slower, which keeps the decoder from queueing seeks it cannot finish.
          */
-        private val REPEAT_INTERVAL_MS = longArrayOf(220L, 340L, 520L)
+        private val REPEAT_INTERVAL_MS = longArrayOf(520L, 340L, 220L, 220L, 340L, 520L)
 
         /**
          * Screen-edge dead zone. In landscape the system back gesture owns the left edge and the
@@ -55,12 +55,15 @@ class HoldStepGestureView @JvmOverloads constructor(
     /** Invoked for every step. [deltaMs] is signed: negative rewinds, positive advances. */
     var onStep: ((deltaMs: Long) -> Unit)? = null
 
-    /** Invoked when the tier changes while holding, so the toolbar button can follow along. */
+    /** Invoked with the signed step when the active level changes, including at hold start. */
     var onStepSizeChanged: ((seconds: Int) -> Unit)? = null
 
+    /** Invoked when a hold ends, so the host can restore the button's selected step. */
+    var onHoldEnded: (() -> Unit)? = null
+
     /**
-     * Supplies the tier the gesture starts each hold from. The toolbar button and this view share
-     * one tier via PlayerManager, so a size picked by tapping is honoured by the next long press.
+     * Supplies the tier the toolbar button currently has selected. The hold starts from this value
+     * (left half negates it) and never writes the slid-to level back into it.
      */
     var initialStepSeconds: (() -> Int)? = null
 
@@ -94,8 +97,8 @@ class HoldStepGestureView @JvmOverloads constructor(
 
     private var downX = 0f
     private var downY = 0f
-    private var direction = 0
     private var stepIndex = 0
+    private var holdStartIndex = 0
     private var holdActive = false
     private var movedBeforeHold = false
     private var startedInDeadZone = false
@@ -145,8 +148,8 @@ class HoldStepGestureView @JvmOverloads constructor(
                 lastMoveX = event.x
                 holdAnchorX = Float.NaN
                 startedInDeadZone = isInEdgeDeadZone(event.x)
-                direction = if (event.x < width / 2f) -1 else 1
-                stepIndex = tierIndexFromShared()
+                stepIndex = initialIndexFor(event.x)
+                holdStartIndex = stepIndex
                 holdActive = false
                 movedBeforeHold = false
                 if (stepping && !startedInDeadZone) {
@@ -177,9 +180,6 @@ class HoldStepGestureView @JvmOverloads constructor(
                 }
                 val wasHolding = holdActive
                 cancelHold()
-                // Keep the tier the user reached: resetting it here made a quick reverse step land
-                // back on 1s, which read as "my 10s choice was ignored". The shared tier is the
-                // baseline on the next ACTION_DOWN anyway.
                 if (!wasHolding && !movedBeforeHold && event.actionMasked == MotionEvent.ACTION_UP) {
                     // This layer consumed ACTION_DOWN, so the PlayerView below never sees the UP
                     // and cannot toggle playback itself; the double-tap test has to happen here.
@@ -231,13 +231,18 @@ class HoldStepGestureView @JvmOverloads constructor(
     }
 
     /**
-     * Maps the shared tier onto this view's index. An unknown or missing value falls back to the
-     * smallest step, which is the least surprising behaviour if the tier is ever cleared.
+     * Maps the button's selected tier and the press side onto a signed level index. An unknown or
+     * missing value falls back to one second, which is the least surprising behaviour if the tier
+     * is ever cleared.
      */
-    private fun tierIndexFromShared(): Int {
-        val seconds = initialStepSeconds?.invoke() ?: STEP_SECONDS[0]
-        val index = STEP_SECONDS.indexOf(seconds)
-        return if (index >= 0) index else 0
+    private fun initialIndexFor(x: Float): Int {
+        val selected = initialStepSeconds?.invoke() ?: 1
+        val magnitude = when (selected) {
+            1, 5, 10 -> selected
+            else -> 1
+        }
+        val level = if (x < width / 2f) -magnitude else magnitude
+        return STEP_LEVELS.indexOf(level).coerceAtLeast(0)
     }
 
     private fun isInEdgeDeadZone(x: Float): Boolean {
@@ -250,7 +255,10 @@ class HoldStepGestureView @JvmOverloads constructor(
         if (isSteppingEnabled?.invoke() == false) return
         holdActive = true
         holdAnchorX = lastMoveX
+        stepIndex = initialIndexFor(lastMoveX)
+        holdStartIndex = stepIndex
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        onStepSizeChanged?.invoke(STEP_LEVELS[stepIndex])
         emitStep()
         handler.postDelayed(repeatRunnable, REPEAT_INTERVAL_MS[stepIndex])
     }
@@ -258,7 +266,9 @@ class HoldStepGestureView @JvmOverloads constructor(
     private fun cancelHold() {
         handler.removeCallbacks(longPressRunnable)
         handler.removeCallbacks(repeatRunnable)
+        val wasHolding = holdActive
         holdActive = false
+        if (wasHolding) onHoldEnded?.invoke()
     }
 
     private fun updateStepIndexFromSlide(x: Float) {
@@ -267,16 +277,13 @@ class HoldStepGestureView @JvmOverloads constructor(
         if (travel <= 0f) return
         // Measure travel from where the hold began, not from ACTION_DOWN: the press that started
         // the long press often drifts a little, and that drift was silently eating the first tier.
-        val origin = if (holdAnchorX != Float.NaN) holdAnchorX else downX
-        val delta = x - origin
-        // One tier per `travel` of absolute displacement, regardless of direction, so the tier the
-        // user reached stays put instead of snapping back when the finger crosses the origin.
-        val tiers = (absDelta(delta) / travel).toInt()
-        val newIndex = tiers.coerceIn(0, STEP_SECONDS.size - 1)
+        val origin = if (holdAnchorX.isNaN()) downX else holdAnchorX
+        val tiers = ((x - origin) / travel).toInt()
+        val newIndex = (holdStartIndex + tiers).coerceIn(0, STEP_LEVELS.size - 1)
         if (newIndex == stepIndex) return
         stepIndex = newIndex
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        onStepSizeChanged?.invoke(STEP_SECONDS[stepIndex])
+        onStepSizeChanged?.invoke(STEP_LEVELS[stepIndex])
         handler.removeCallbacks(repeatRunnable)
         if (holdActive) {
             handler.postDelayed(repeatRunnable, REPEAT_INTERVAL_MS[stepIndex])
@@ -288,7 +295,7 @@ class HoldStepGestureView @JvmOverloads constructor(
             cancelHold()
             return
         }
-        onStep?.invoke(STEP_SECONDS[stepIndex] * 1000L * direction)
+        onStep?.invoke(STEP_LEVELS[stepIndex] * 1000L)
     }
 
     override fun onDetachedFromWindow() {

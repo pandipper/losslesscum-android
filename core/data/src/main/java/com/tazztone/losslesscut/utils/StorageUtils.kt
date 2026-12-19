@@ -257,13 +257,14 @@ class StorageUtils @Inject constructor(
      * subtitle support to do it for us; a sidecar plays everywhere and is what editors load anyway.
      *
      * Prefers the custom output folder when one is configured so the subtitle lands beside the clip.
-     * A name collision is resolved with `_1`, `_2`, ... before the extension; an existing file is
-     * never overwritten.
+     * By default a name collision is resolved with `_1`, `_2`, ... before the extension; callers
+     * that already checked for an existing subtitle pass [unique] as false to keep the exact name.
      */
     suspend fun writeSubtitleSidecar(
         fileName: String,
         content: String,
-        targetFolderUri: Uri? = null
+        targetFolderUri: Uri? = null,
+        unique: Boolean = true
     ): Uri? {
         val bytes = content.toByteArray(Charsets.UTF_8)
         val folderUri = targetFolderUri ?: preferences.customOutputUriFlow.first()?.let { Uri.parse(it) }
@@ -271,8 +272,8 @@ class StorageUtils @Inject constructor(
             val parentDoc = DocumentFile.fromTreeUri(context, folderUri)
             if (parentDoc != null && parentDoc.exists() && parentDoc.canWrite()) {
                 val target = runCatching {
-                    val uniqueName = uniqueOutputName(parentDoc, fileName)
-                    parentDoc.createFile("application/x-subrip", uniqueName)
+                    val targetName = if (unique) uniqueOutputName(parentDoc, fileName) else fileName
+                    parentDoc.createFile("application/x-subrip", targetName)
                 }.getOrNull()
                 if (target != null) {
                     val written = runCatching {
@@ -284,6 +285,47 @@ class StorageUtils @Inject constructor(
             }
         }
         return null
+    }
+
+    /**
+     * Writes a subtitle under a temporary name and then renames it to [fileName].
+     *
+     * The temporary document uses `application/octet-stream` and a `.tmp` suffix so a concurrent
+     * directory scan cannot mistake a half-written file for a source subtitle. The temporary file
+     * is removed when writing or renaming fails.
+     */
+    suspend fun writeSubtitleSidecarAtomically(
+        fileName: String,
+        content: String,
+        targetFolderUri: Uri
+    ): Uri? {
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        val parent = DocumentFile.fromTreeUri(context, targetFolderUri)
+            ?.takeIf { it.exists() && it.canWrite() } ?: return null
+        val temp = runCatching {
+            parent.createFile("application/octet-stream", "$fileName.tmp")
+        }.getOrNull() ?: return null
+        var finalUri: Uri? = null
+        try {
+            val written = runCatching {
+                context.contentResolver.openOutputStream(temp.uri)?.use { it.write(bytes) }
+            }.isSuccess
+            if (!written) return null
+            val renamed = runCatching {
+                DocumentsContract.renameDocument(context.contentResolver, temp.uri, fileName)
+            }.getOrNull() ?: return null
+            val actualName = getDisplayNameOrNull(renamed) ?: fileName
+            if (!actualName.equals(fileName, ignoreCase = true)) {
+                runCatching { DocumentFile.fromSingleUri(context, renamed)?.delete() }
+                return null
+            }
+            finalUri = renamed
+            return renamed
+        } finally {
+            if (finalUri == null) {
+                runCatching { temp.delete() }
+            }
+        }
     }
 
     /**

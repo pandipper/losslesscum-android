@@ -5,29 +5,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The app plays local SAF/MediaStore URIs only. Dependency AARs may contribute
- * network permissions via manifest merge; they must stay stripped.
- * Only permissions an AAR actually contributes need a tools:node="remove"
- * marker; a marker with no other declaration present only emits a merge warning.
+ * SubtitleCat lookups need INTERNET. Dependency AARs may contribute network permissions
+ * via manifest merge; ACCESS_NETWORK_STATE is not needed and must stay stripped.
  */
 class ManifestPermissionTest {
 
     @Test
-    fun testNetworkPermissionsAreStripped() {
+    fun testInternetGrantedAndNetworkStateStripped() {
         val manifest = File("src/main/AndroidManifest.xml")
         require(manifest.exists()) { "expected :app module working dir" }
         val text = manifest.readText()
-        for (permission in listOf(
-            "android.permission.INTERNET",
-            "android.permission.ACCESS_NETWORK_STATE"
-        )) {
-            val granted = text.lines().filter { line ->
-                line.contains("uses-permission") &&
-                    line.contains(permission) &&
-                    !line.contains("tools:node=\"remove\"")
-            }
-            assertTrue("no granted $permission declaration allowed: $granted", granted.isEmpty())
+        val internetGranted = text.lines().any { line ->
+            line.contains("uses-permission") &&
+                line.contains("android.permission.INTERNET") &&
+                !line.contains("tools:node=\"remove\"")
         }
+        assertTrue("INTERNET must be granted", internetGranted)
+
+        val networkStateGranted = text.lines().any { line ->
+            line.contains("uses-permission") &&
+                line.contains("android.permission.ACCESS_NETWORK_STATE") &&
+                !line.contains("tools:node=\"remove\"")
+        }
+        assertTrue("no granted ACCESS_NETWORK_STATE declaration allowed", !networkStateGranted)
+
         // ACCESS_NETWORK_STATE is contributed by a dependency AAR, so the
         // strip marker must stay.
         assertTrue(

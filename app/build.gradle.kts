@@ -49,8 +49,8 @@ android {
         applicationId = "com.pandipper.losslesscut"
         minSdk = 29
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = project.findProperty("versionCode")?.toString()?.toInt() ?: 1
-        versionName = project.findProperty("versionName")?.toString() ?: "debug-dev"
+        versionCode = project.findProperty("versionCode")?.toString()?.toInt() ?: 10
+        versionName = project.findProperty("versionName")?.toString() ?: "v1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -67,9 +67,8 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("release")
         }
         getByName("debug") {

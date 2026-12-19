@@ -48,6 +48,30 @@ public object SrtCodec {
     }
 
     /**
+     * Returns the cue active at [positionMs], or null when no cue covers it.
+     *
+     * Cues are sorted by start time, so this binary-searches the last start at or before the
+     * position and then checks whether its end has not passed. Start is inclusive and end is
+     * exclusive, matching how subtitle renderers switch at the boundary.
+     */
+    public fun cueAt(cues: List<SrtCue>, positionMs: Long): SrtCue? {
+        var low = 0
+        var high = cues.lastIndex
+        var candidate: SrtCue? = null
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val cue = cues[mid]
+            if (cue.startMs <= positionMs) {
+                candidate = cue
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return candidate?.takeIf { positionMs < it.endMs }
+    }
+
+    /**
      * Slices [cues] to [ranges] and stitches the pieces onto a continuous timeline.
      *
      * Order matters: each kept range contributes its cues with the range's own start subtracted, then

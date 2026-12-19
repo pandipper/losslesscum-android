@@ -2,6 +2,7 @@ package com.tazztone.losslesscut.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.tazztone.losslesscut.domain.model.SubtitleNumberRules
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -65,5 +66,32 @@ class AppPreferencesTest {
         preferences.setLanguage("de")
         val lang = preferences.languageFlow.first()
         assertEquals("de", lang)
+    }
+
+    @Test
+    fun testSubtitlePreviewPreferencesPersist() = runTest {
+        preferences.setSubtitleVisible(false)
+        preferences.setSubtitleFontSize(30)
+        preferences.setSubtitleBold(true)
+        preferences.setSubtitleShadowPercent(45)
+
+        assertEquals(false, preferences.subtitleVisibleFlow.first())
+        assertEquals(30, preferences.subtitleFontSizeFlow.first())
+        assertEquals(true, preferences.subtitleBoldFlow.first())
+        assertEquals(45, preferences.subtitleShadowPercentFlow.first())
+    }
+
+    @Test
+    fun testLegacyFlexibleRuleIsMigrated() = runTest {
+        preferences.setSubtitleRules(
+            listOf(SubtitleNumberRules.LEGACY_FLEXIBLE_RULE, SubtitleNumberRules.FC2_PPV_RULE)
+        )
+
+        val rules = preferences.subtitleRulesFlow.first()
+
+        assertEquals(
+            listOf(SubtitleNumberRules.FLEXIBLE_RULE, SubtitleNumberRules.FC2_PPV_RULE),
+            rules
+        )
     }
 }

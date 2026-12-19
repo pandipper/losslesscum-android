@@ -13,6 +13,25 @@
         app:use_controller="false" />
 
     <!--
+      Subtitle preview. Its bounds are positioned in code against the video content frame, so the
+      text starts at the top 5% of the picture instead of the letterboxed container.
+    -->
+    <com.tazztone.losslesscut.ui.player.ShadowTextView
+        android:id="@+id/tvSubtitlePreview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:focusable="false"
+        android:fontFamily="@font/app_typeface"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:padding="6dp"
+        android:textColor="@android:color/white"
+        android:textSize="22sp"
+        android:visibility="gone"
+        tools:text="Subtitle preview" />
+
+    <!--
       Hold-to-step layer. Sits above the video but below the centre play button, so the middle
       circle keeps toggling playback while the left/right halves are free for stepping.
     -->

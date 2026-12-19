@@ -1,18 +1,22 @@
 package com.tazztone.losslesscut.ui
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.OptIn
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,15 +26,20 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tazztone.losslesscut.R
+import com.tazztone.losslesscut.data.SubtitleDownloadManager
 import com.tazztone.losslesscut.domain.model.HashUtils
 import com.tazztone.losslesscut.domain.model.SessionSummary
 import com.tazztone.losslesscut.domain.usecase.SessionUseCase
 import com.tazztone.losslesscut.ui.compose.dashboard.MainDashboardScreen
+import com.tazztone.losslesscut.ui.compose.rename.RenamePreviewDialog
 import com.tazztone.losslesscut.ui.compose.settings.SettingsBottomSheetDialogFragment
 import com.tazztone.losslesscut.ui.compose.theme.LosslessCutTheme
+import com.tazztone.losslesscut.viewmodel.RenameViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -46,6 +55,11 @@ class MainActivity : BaseActivity() {
 
     @Inject
     lateinit var editStatsStore: com.tazztone.losslesscut.data.EditStatsStore
+
+    @Inject
+    lateinit var subtitleDownloadManager: SubtitleDownloadManager
+
+    private val renameViewModel: RenameViewModel by viewModels()
 
     private var recentSessions by mutableStateOf<List<SessionSummary>>(emptyList())
 
@@ -142,11 +156,14 @@ class MainActivity : BaseActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        applyHomeOrientation()
 
         setContent {
             val accentColorName by preferences.accentColorFlow.collectAsStateWithLifecycle(
                 initialValue = preferences.getAccentColorSync()
             )
+            val downloadState by subtitleDownloadManager.state.collectAsStateWithLifecycle()
+            val renameState by renameViewModel.state.collectAsStateWithLifecycle()
 
             LosslessCutTheme(accentColorName = accentColorName) {
                 MainDashboardScreen(
@@ -161,6 +178,9 @@ class MainActivity : BaseActivity() {
                     onEntrySelected = { entry -> openEntry(entry) },
                     onBrowseFiles = { singleMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
                     onMatchSubtitles = ::showSubtitleMatch,
+                    onOrganizeNames = ::showOrganizeNames,
+                    onDownloadSubtitles = ::startSubtitleDownload,
+                    downloadState = downloadState,
                     editStats = editStats,
                     onClearStats = ::confirmClearStats,
                     onOpenSettings = ::showSettingsDialog,
@@ -168,7 +188,37 @@ class MainActivity : BaseActivity() {
                     onResumeSession = ::resumeSession,
                     onRemoveSession = ::removeSession
                 )
+                if (renameState.visible) {
+                    RenamePreviewDialog(
+                        state = renameState,
+                        onToggle = renameViewModel::toggle,
+                        onToggleAll = renameViewModel::toggleAll,
+                        onConfirm = renameViewModel::confirm,
+                        onDismiss = { renameViewModel.close() }
+                    )
+                }
+                LaunchedEffect(renameState.visible) {
+                    if (!renameState.visible && renameState.items.isNotEmpty()) {
+                        refreshWorkingDirectory()
+                    }
+                }
             }
+        }
+
+        lifecycleScope.launch {
+            subtitleDownloadManager.state
+                .map { it.finished to it.added }
+                .distinctUntilChanged()
+                .collect { (finished, added) ->
+                    if (finished) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.download_subtitles_done, added),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        subtitleDownloadManager.acknowledgeCompletion()
+                    }
+                }
         }
 
         workingDirectoryName = workingDirectoryStore.getDisplayName()
@@ -206,8 +256,32 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /**
+     * Keeps the dashboard portrait while system auto-rotate is off.
+     *
+     * The editor forces its own orientation, and on some devices that leaves the system's user
+     * rotation in landscape after the editor closes. With auto-rotate on the dashboard follows the
+     * system; with it off the dashboard returns to portrait.
+     */
+    private fun applyHomeOrientation() {
+        val autoRotate = Settings.System.getInt(
+            contentResolver,
+            Settings.System.ACCELEROMETER_ROTATION,
+            0
+        ) == 1
+        val target = if (autoRotate) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        if (requestedOrientation != target) {
+            requestedOrientation = target
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        applyHomeOrientation()
         loadRecentSessions()
         refreshEditStats()
     }
@@ -305,6 +379,22 @@ class MainActivity : BaseActivity() {
             return
         }
         startActivity(Intent(this, com.tazztone.losslesscut.ui.compose.subtitle.SubtitleMatchActivity::class.java))
+    }
+
+    private fun showOrganizeNames() {
+        if (workingDirectoryStore.getTreeUri() == null) {
+            selectFolderLauncher.launch(null)
+            return
+        }
+        renameViewModel.open()
+    }
+
+    private fun startSubtitleDownload() {
+        if (workingDirectoryStore.getTreeUri() == null) {
+            selectFolderLauncher.launch(null)
+            return
+        }
+        subtitleDownloadManager.start()
     }
 
     private fun refreshEditStats() {

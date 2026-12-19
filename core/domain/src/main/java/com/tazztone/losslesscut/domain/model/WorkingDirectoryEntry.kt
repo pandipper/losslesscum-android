@@ -13,7 +13,9 @@ public data class WorkingDirectoryEntry(
     public val lastModifiedMs: Long = 0L,
     public val sizeBytes: Long = 0L,
     /** Tree-scoped URI of the folder holding this entry; needed to move a matched video. */
-    public val parentUri: String? = null
+    public val parentUri: String? = null,
+    /** True when the entry sits under the managed or custom output folder. */
+    public val insideOutput: Boolean = false
 ) {
     public enum class Kind { VIDEO, AUDIO, SUBTITLE }
 

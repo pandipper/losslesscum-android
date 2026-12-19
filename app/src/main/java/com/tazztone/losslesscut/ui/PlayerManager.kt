@@ -274,11 +274,12 @@ class PlayerManager(
     }
 
     /**
-     * The 1s/5s/10s tier shared by the toolbar button and the hold-to-step gesture.
+     * The 1s/5s/10s tier selected by the toolbar button. The hold-to-step gesture reads this as
+     * its starting tier (the left half negates it) but never writes a slid-to level back, so
+     * releasing a hold leaves the button's selection unchanged.
      *
      * The gesture only ever changed its own private index, so the button used to display a size the
-     * gesture was not actually using. Keeping the tier here gives both entry points one source of
-     * truth.
+     * gesture was not actually using. Keeping the tier here gives the button one source of truth.
      */
     @Volatile
     var currentHoldStepSeconds: Int = HOLD_STEP_SECONDS[0]

@@ -47,6 +47,10 @@ class AppPreferences @Inject constructor(
         val ARCHIVE_AFTER_EXPORT = booleanPreferencesKey("archive_after_export")
         val MERGE_SEGMENTS_DEFAULT = booleanPreferencesKey("merge_segments_default")
         val SUBTITLE_RULES = stringPreferencesKey("subtitle_number_rules")
+        val SUBTITLE_VISIBLE = booleanPreferencesKey("subtitle_visible")
+        val SUBTITLE_FONT_SIZE = intPreferencesKey("subtitle_font_size")
+        val SUBTITLE_BOLD = booleanPreferencesKey("subtitle_bold")
+        val SUBTITLE_SHADOW_PERCENT = intPreferencesKey("subtitle_shadow_percent")
         val STANDARDIZE_EXPORT_NAMES = booleanPreferencesKey("standardize_export_names")
     }
 
@@ -331,6 +335,13 @@ class AppPreferences @Inject constructor(
             val raw = preferences[PreferencesKeys.SUBTITLE_RULES] ?: return@map SubtitleNumberRules.DEFAULT_RULES
             runCatching { Json.decodeFromString(ListSerializer(String.serializer()), raw) }
                 .getOrElse { SubtitleNumberRules.DEFAULT_RULES }
+                .map { rule ->
+                    if (rule == SubtitleNumberRules.LEGACY_FLEXIBLE_RULE) {
+                        SubtitleNumberRules.FLEXIBLE_RULE
+                    } else {
+                        rule
+                    }
+                }
         }
 
     suspend fun setSubtitleRules(rules: List<String>) {
@@ -360,6 +371,72 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** Whether the editor monitor draws the selected subtitle. */
+    val subtitleVisibleFlow: Flow<Boolean> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_VISIBLE] ?: true
+        }
+
+    suspend fun setSubtitleVisible(visible: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_VISIBLE] = visible
+        }
+    }
+
+    /** Monitor subtitle size in sp. */
+    val subtitleFontSizeFlow: Flow<Int> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_FONT_SIZE] ?: DEFAULT_SUBTITLE_FONT_SIZE
+        }
+
+    suspend fun setSubtitleFontSize(size: Int) {
+        require(size in MIN_SUBTITLE_FONT_SIZE..MAX_SUBTITLE_FONT_SIZE) {
+            "Subtitle font size must be between $MIN_SUBTITLE_FONT_SIZE and $MAX_SUBTITLE_FONT_SIZE"
+        }
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_FONT_SIZE] = size
+        }
+    }
+
+    /** Whether the monitor subtitle uses a synthesized bold face. */
+    val subtitleBoldFlow: Flow<Boolean> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BOLD] ?: false
+        }
+
+    suspend fun setSubtitleBold(bold: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = bold
+        }
+    }
+
+    /** Monitor subtitle shadow strength, 0 (off) to 100 (deep gray). */
+    val subtitleShadowPercentFlow: Flow<Int> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_SHADOW_PERCENT] ?: DEFAULT_SUBTITLE_SHADOW_PERCENT
+        }
+
+    suspend fun setSubtitleShadowPercent(percent: Int) {
+        require(percent in MIN_SUBTITLE_SHADOW_PERCENT..MAX_SUBTITLE_SHADOW_PERCENT) {
+            "Subtitle shadow percent must be between $MIN_SUBTITLE_SHADOW_PERCENT and $MAX_SUBTITLE_SHADOW_PERCENT"
+        }
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_SHADOW_PERCENT] = percent
+        }
+    }
+
     companion object {
         private const val BYTES_PER_MIB = 1024L * 1024L
         const val ORIENTATION_PORTRAIT = "portrait"
@@ -374,6 +451,12 @@ class AppPreferences @Inject constructor(
         const val DEFAULT_CACHE_RETENTION_DAYS = 30
         const val MIN_CACHE_RETENTION_DAYS = 1
         const val MAX_CACHE_RETENTION_DAYS = 90
+        const val DEFAULT_SUBTITLE_FONT_SIZE = 22
+        const val MIN_SUBTITLE_FONT_SIZE = 10
+        const val MAX_SUBTITLE_FONT_SIZE = 40
+        const val DEFAULT_SUBTITLE_SHADOW_PERCENT = 100
+        const val MIN_SUBTITLE_SHADOW_PERCENT = 0
+        const val MAX_SUBTITLE_SHADOW_PERCENT = 100
 
         const val KEY_LANGUAGE = "language"
         const val LANGUAGE_SYSTEM = "system"

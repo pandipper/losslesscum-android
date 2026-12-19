@@ -253,7 +253,8 @@ class WorkingDirectoryStore @Inject constructor(
                             kind = kind,
                             lastModifiedMs = if (cursor.isNull(modIdx)) 0L else cursor.getLong(modIdx),
                             sizeBytes = if (cursor.isNull(sizeIdx)) 0L else cursor.getLong(sizeIdx),
-                            parentUri = parentUri
+                            parentUri = parentUri,
+                            insideOutput = insideOutput
                         )
                     }
                 }

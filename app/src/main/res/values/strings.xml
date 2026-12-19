@@ -336,7 +336,7 @@
     <string name="hold_step_hud_right">%1$s →</string>
     <string name="hold_step_seconds">%1$ds</string>
     <string name="setting_hold_step_enabled">Hold to step</string>
-    <string name="setting_hold_step_enabled_desc">While paused, hold the left half to step back and the right half to step forward. Slide sideways to pick 1s / 5s / 10s.</string>
+    <string name="setting_hold_step_enabled_desc">While paused, hold the left half to step back and the right half to step forward. Slide sideways during the hold to change the step size and direction.</string>
     <string name="rotate_layout">Orientation</string>
     <string name="lock_segment">Lock segment</string>
     <string name="unlock_segment">Unlock segment</string>
@@ -349,6 +349,13 @@
     <string name="working_dir_browse">Browse other files</string>
     <string name="subtitle_pick">Subtitle</string>
     <string name="subtitle_none">None</string>
+    <string name="subtitle_show">Show subtitles</string>
+    <string name="subtitle_bold">Bold</string>
+    <string name="subtitle_shadow">Shadow</string>
+    <string name="subtitle_shadow_decrease">Decrease shadow</string>
+    <string name="subtitle_shadow_increase">Increase shadow</string>
+    <string name="subtitle_font_decrease">Decrease font size</string>
+    <string name="subtitle_font_increase">Increase font size</string>
     <string name="subtitle_export_done">Subtitle saved: %1$s</string>
     <string name="archive_folder">Archive folder</string>
     <string name="archive_folder_desc">Originals are copied here before they are deleted.</string>
@@ -402,6 +409,17 @@
     <string name="subtitle_match_select_all">Select all</string>
     <string name="subtitle_match_clear_all">Clear all</string>
     <string name="subtitle_match_confirm">Write subtitles</string>
+    <string name="organize_names_entry">Organize names</string>
+    <string name="organize_names_title">Organize names</string>
+    <string name="organize_names_scanning">Scanning…</string>
+    <string name="organize_names_empty">No videos to rename</string>
+    <string name="organize_names_blocked">Name already exists</string>
+    <string name="organize_names_select_all">Select all</string>
+    <string name="organize_names_clear_all">Clear all</string>
+    <string name="organize_names_confirm">Rename</string>
+    <string name="download_subtitles_entry">Download subtitles</string>
+    <string name="download_subtitles_running">Downloading (%1$d/%2$d)</string>
+    <string name="download_subtitles_done">Done, %1$d subtitle(s) added</string>
 
     <!-- Subtitle number rules -->
     <string name="category_subtitle">Subtitles</string>

@@ -335,7 +335,7 @@
     <string name="hold_step_hud_right">%1$s →</string>
     <string name="hold_step_seconds">%1$ds</string>
     <string name="setting_hold_step_enabled">长按步进</string>
-    <string name="setting_hold_step_enabled_desc">暂停时按住画面左半边倒退、右半边前进，长按中左右滑动切换 1 秒 / 5 秒 / 10 秒。</string>
+    <string name="setting_hold_step_enabled_desc">暂停时按住画面左半边步退、右半边步进；长按中左右滑动可切换步长和方向。</string>
     <string name="rotate_layout">横竖屏</string>
     <string name="lock_segment">锁定切片</string>
     <string name="unlock_segment">解锁切片</string>
@@ -348,6 +348,13 @@
     <string name="working_dir_browse">浏览其他文件</string>
     <string name="subtitle_pick">字幕</string>
     <string name="subtitle_none">无</string>
+    <string name="subtitle_show">显示字幕</string>
+    <string name="subtitle_bold">加粗</string>
+    <string name="subtitle_shadow">阴影</string>
+    <string name="subtitle_shadow_decrease">减弱阴影</string>
+    <string name="subtitle_shadow_increase">增强阴影</string>
+    <string name="subtitle_font_decrease">减小字号</string>
+    <string name="subtitle_font_increase">增大字号</string>
     <string name="subtitle_export_done">字幕已保存：%1$s</string>
     <string name="archive_folder">归档目录</string>
     <string name="archive_folder_desc">删除原文件前先复制到此目录。</string>
@@ -401,6 +408,17 @@
     <string name="subtitle_match_select_all">全选</string>
     <string name="subtitle_match_clear_all">取消全选</string>
     <string name="subtitle_match_confirm">写入字幕</string>
+    <string name="organize_names_entry">整理名称</string>
+    <string name="organize_names_title">整理名称</string>
+    <string name="organize_names_scanning">正在扫描…</string>
+    <string name="organize_names_empty">没有需要整理的视频</string>
+    <string name="organize_names_blocked">同名已存在</string>
+    <string name="organize_names_select_all">全选</string>
+    <string name="organize_names_clear_all">取消全选</string>
+    <string name="organize_names_confirm">改名</string>
+    <string name="download_subtitles_entry">下载字幕</string>
+    <string name="download_subtitles_running">下载中 (%1$d/%2$d)</string>
+    <string name="download_subtitles_done">已完成，新增 %1$d 条字幕</string>
 
     <!-- 字幕番号规则 -->
     <string name="category_subtitle">字幕</string>

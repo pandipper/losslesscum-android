@@ -1132,6 +1132,10 @@ class VideoEditingViewModel @Inject constructor(
     fun activeSubtitleEntry(): com.tazztone.losslesscut.domain.model.WorkingDirectoryEntry? =
         activeSubtitle
 
+    /** Cues for the active subtitle, used by the monitor preview. */
+    fun currentSubtitleCues(): List<com.tazztone.losslesscut.domain.model.SrtCue> =
+        activeSubtitleCues
+
     /**
      * Serializes the selected subtitle for the current kept ranges.
      *

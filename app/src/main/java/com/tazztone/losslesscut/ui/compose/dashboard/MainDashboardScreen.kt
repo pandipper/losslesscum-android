@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tazztone.losslesscut.BuildConfig
+import com.tazztone.losslesscut.data.SubtitleDownloadState
 import com.tazztone.losslesscut.domain.model.EditStats
 import com.tazztone.losslesscut.domain.model.SessionSummary
 import com.tazztone.losslesscut.domain.model.WorkingDirectoryEntry
@@ -103,6 +104,9 @@ fun MainDashboardScreen(
     onEntrySelected: (WorkingDirectoryEntry) -> Unit = {},
     onBrowseFiles: () -> Unit = {},
     onMatchSubtitles: () -> Unit = {},
+    onOrganizeNames: () -> Unit = {},
+    onDownloadSubtitles: () -> Unit = {},
+    downloadState: SubtitleDownloadState = SubtitleDownloadState(),
     editStats: com.tazztone.losslesscut.domain.model.EditStats =
         com.tazztone.losslesscut.domain.model.EditStats(),
     onClearStats: () -> Unit = {},
@@ -216,7 +220,10 @@ fun MainDashboardScreen(
                             onLoadMedia = onLoadMedia,
                             workingDirectoryName = workingDirectoryName,
                             onPickFolder = onPickFolder,
-                            onMatchSubtitles = onMatchSubtitles
+                            onMatchSubtitles = onMatchSubtitles,
+                            onOrganizeNames = onOrganizeNames,
+                            onDownloadSubtitles = onDownloadSubtitles,
+                            downloadState = downloadState
                         )
                         EditStatsCard(stats = editStats, onClearStats = onClearStats)
                         SupportedFormatsFooter()
@@ -252,7 +259,10 @@ fun MainDashboardScreen(
                             onLoadMedia = onLoadMedia,
                             workingDirectoryName = workingDirectoryName,
                             onPickFolder = onPickFolder,
-                            onMatchSubtitles = onMatchSubtitles
+                            onMatchSubtitles = onMatchSubtitles,
+                            onOrganizeNames = onOrganizeNames,
+                            onDownloadSubtitles = onDownloadSubtitles,
+                            downloadState = downloadState
                         )
                     }
 
@@ -465,6 +475,9 @@ private fun HeroActionCard(
     workingDirectoryName: String? = null,
     onPickFolder: () -> Unit = {},
     onMatchSubtitles: () -> Unit = {},
+    onOrganizeNames: () -> Unit = {},
+    onDownloadSubtitles: () -> Unit = {},
+    downloadState: SubtitleDownloadState = SubtitleDownloadState(),
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -560,12 +573,64 @@ private fun HeroActionCard(
                 )
             }
 
-            TextButton(onClick = onMatchSubtitles) {
-                Text(
-                    text = stringResource(R.string.subtitle_match_entry),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onOrganizeNames,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = stringResource(R.string.organize_names_entry),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = onDownloadSubtitles,
+                    enabled = !downloadState.running,
+                    modifier = Modifier.weight(1.2f)
+                ) {
+                    Text(
+                        text = if (downloadState.running) {
+                            stringResource(
+                                R.string.download_subtitles_running,
+                                downloadState.completed,
+                                downloadState.total
+                            )
+                        } else {
+                            stringResource(R.string.download_subtitles_entry)
+                        },
+                        style = if (downloadState.running) {
+                            MaterialTheme.typography.labelSmall
+                        } else {
+                            MaterialTheme.typography.bodySmall
+                        },
+                        color = if (downloadState.running) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = onMatchSubtitles,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = stringResource(R.string.subtitle_match_entry),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

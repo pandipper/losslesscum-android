@@ -9,7 +9,7 @@
 <p>下载：<a href="https://github.com/pandipper/losslesscum-android/releases/latest">GitHub Releases</a> · <a href="README.en.md">English</a></p>
 
 <p>
-<img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v261218--r9-0284c7?style=flat-square" alt="版本 v261218-r9" />
+<img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.0-0284c7?style=flat-square" alt="版本 v1.0" />
 <img src="https://img.shields.io/badge/Android-10%2B-38bdf8?style=flat-square" alt="Android 10+" />
 <img src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-%E4%B8%AD%E6%96%87%20%2F%20EN-7dd3fc?style=flat-square" alt="中文 / EN" />
 <img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF-MIT%20%2B%20Apache--2.0-0ea5e9?style=flat-square" alt="MIT + Apache-2.0" />
@@ -40,6 +40,10 @@
 | :--- | :--- |
 | 无损裁剪与合并 | 剪切点吸附关键帧，音视频直接复制，不重新编码。合并模式把选中的片段合成一个文件；合并只改变下一次导出的写法，不触发导出。 |
 | 批量匹配字幕 | 首页「匹配字幕」扫描工作目录，按文件名把成片与外挂 `.srt` 配对，再按片段的起止时间切分字幕并写入视频旁边。成片会移动到 `output/with_subtitle/` 并与字幕同名；移动失败时保持原位，字幕写在旁边并提示数量。 |
+| 字幕预览与样式 | 监视器按视频实际画面顶部 5% 显示当前字幕，白色 OPPO Sans UI，默认 22sp，可调 10–40sp、加粗、显示/隐藏；阴影 0–100%（每次 5%，100% 为深灰），设置跨重启保留。 |
+| 字幕选择与设置弹窗 | 字幕列表与字号、加粗、显示、阴影控件收在同一行；弹窗贴底且背景不压暗，右上角「完成」关闭，调整样式时能直接看到监视器顶部效果。 |
+| 下载字幕 | 首页「下载字幕」按番号从 SubtitleCat 获取简体中文字幕。 |
+| 整理名称 | 首页「整理名称」按规则批量预览并重命名视频，避免重复名称。 |
 | 标准化导出文件名 | 设置里默认开启。命中文件重命名规则后，导出片段按识别结果加时间码命名；未命中时保留原基名，时间码始终保留。重名时在扩展名前追加 `_1`、`_2`。 |
 | 导出分类与归档 | 带字幕的导出写入 `output/with_subtitle/`，其余写入 `output/`。导出后可保留、归档或删除原片；归档先校验字节数一致再删除原文件，失败时保留原文件。 |
 | 帧级时间轴与智能剪切 | 双指缩放至单帧，剪切点吸附关键帧；支持锁定片段、静音检测与画面检测（场景切换、黑帧、定格），检测结果可先在时间轴上预览。 |

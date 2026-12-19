@@ -2,19 +2,34 @@ package com.tazztone.losslesscut.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tazztone.losslesscut.R
+import com.tazztone.losslesscut.data.AppPreferences
 import com.tazztone.losslesscut.domain.model.*
 import com.tazztone.losslesscut.domain.model.SrtCodec
 import com.tazztone.losslesscut.util.asString
@@ -32,6 +47,7 @@ import com.tazztone.losslesscut.ui.compose.loading.LoadingOverlay
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -72,6 +88,20 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
 
     @Inject
     lateinit var exportDiagnostics: com.tazztone.losslesscut.data.ExportDiagnostics
+
+    @Inject
+    lateinit var preferences: AppPreferences
+
+    private var subtitleCues: List<SrtCue> = emptyList()
+    private var subtitleVisible = true
+    private var subtitleFontSize = AppPreferences.DEFAULT_SUBTITLE_FONT_SIZE
+    private var subtitleBold = false
+    private var subtitleShadowPercent = AppPreferences.DEFAULT_SUBTITLE_SHADOW_PERCENT
+    private var renderedSubtitleText: String? = null
+
+    private val subtitleTypeface: Typeface by lazy {
+        ResourcesCompat.getFont(requireContext(), R.font.app_typeface) ?: Typeface.DEFAULT
+    }
 
     private var pendingDeleteMediaStoreUris: List<Uri> = emptyList()
     private var pendingDeleteDeferredUris: List<Uri> = emptyList()
@@ -119,6 +149,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                     seekerDelegate.setVideoDuration(playerManager.duration)
                     updateDurationDisplay(playerManager.currentPosition, playerManager.duration)
                     binding.seekerContainer.customVideoSeeker.setSeekPosition(playerManager.currentPosition)
+                    renderSubtitleAt(playerManager.currentPosition)
                 }
                 updatePlaybackIcons()
             },
@@ -126,6 +157,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                 if (::playlistDelegate.isInitialized) {
                     playlistDelegate.updateSelection(index)
                 }
+                renderSubtitleAt(playerManager.currentPosition)
             },
             onIsPlayingChanged = { isPlaying ->
                 updatePlaybackIcons()
@@ -139,8 +171,21 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         playerManager.setOnFrameStepRequested { position ->
             binding.seekerContainer.customVideoSeeker.setSeekPosition(position)
             updateDurationDisplay(position, playerManager.duration)
+            renderSubtitleAt(position)
         }
         playerManager.initialize()
+        binding.playerSection.playerView.videoSurfaceView?.let { surface ->
+            val content = surface.parent as? View ?: surface
+            content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                updateSubtitlePosition()
+            }
+        }
+        binding.playerSection.playerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateSubtitlePosition()
+        }
+        binding.playerSection.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateSubtitlePosition()
+        }
 
         // The rotate button recreates the Activity, so the freshly built player must seek back to
         // wherever the user was instead of showing 00:00.
@@ -150,14 +195,20 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
             scope = viewLifecycleOwner.lifecycleScope,
             seeker = binding.seekerContainer.customVideoSeeker,
             playerManager = playerManager,
-            onUpdate = { current, total -> updateDurationDisplay(current, total) }
+            onUpdate = { current, total ->
+                updateDurationDisplay(current, total)
+                renderSubtitleAt(current)
+            }
         )
 
         seekerDelegate = com.tazztone.losslesscut.ui.editor.TimelineSeekerDelegate(
             seeker = binding.seekerContainer.customVideoSeeker,
             viewModel = viewModel,
             playerManager = playerManager,
-            onSeek = { pos -> updateDurationDisplay(pos, playerManager.duration) },
+            onSeek = { pos ->
+                updateDurationDisplay(pos, playerManager.duration)
+                renderSubtitleAt(pos)
+            },
             onDraggingChanged = { dragging -> 
                 isDraggingTimeline = dragging
                 progressTicker.isDraggingTimeline = dragging
@@ -234,6 +285,9 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
         observeViewModel()
         setupBackPressed()
 
+        subtitleCues = viewModel.currentSubtitleCues()
+        observeSubtitleSettings()
+        binding.playerSection.root.post { updateSubtitlePosition() }
         binding.seekerContainer.customVideoSeeker.isLosslessMode = true
     }
 
@@ -398,8 +452,9 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
     }
 
     /**
-     * Subtitle picker: a plain list from the working directory, with "None" first and a check mark
-     * on the active choice. Matching by name is pre-selected, but the user can override it.
+     * Subtitle picker: a plain list from the working directory, with "None" first. The dialog also
+     * carries the monitor's display controls, and stays open so their effect is visible on the
+     * picture behind it.
      */
     private fun showSubtitlePicker() {
         val store = workingDirectoryStore ?: return
@@ -412,26 +467,257 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
             val currentName = state?.subtitleName
 
             val labels = mutableListOf(getString(R.string.subtitle_none))
-            labels += subtitles.map { if (it.displayName == currentName) "✓ ${it.displayName}" else it.displayName }
-
+            labels += subtitles.map { it.displayName }
             val checked = subtitles.indexOfFirst { it.displayName == currentName } + 1
 
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.subtitle_pick)
-                .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
-                    dialog.dismiss()
-                    if (which == 0) {
-                        viewModel.setActiveSubtitle(null, emptyList())
-                    } else {
-                        val entry = subtitles[which - 1]
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            val content = store.readTextFile(Uri.parse(entry.uri)).orEmpty()
-                            viewModel.setActiveSubtitle(entry, SrtCodec.parse(content))
-                        }
+            val context = requireContext()
+            val root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+            }
+
+            fun stylePill(view: TextView, active: Boolean) {
+                view.setTextColor(if (active) Color.WHITE else Color.parseColor("#E0E0E0"))
+                view.background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(if (active) Color.parseColor("#2F80ED") else Color.parseColor("#33FFFFFF"))
+                    setStroke(dp(1), Color.parseColor("#44FFFFFF"))
+                }
+            }
+
+            fun makeCompactPill(text: String, active: Boolean = false): TextView {
+                return TextView(context).apply {
+                    this.text = text
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setPadding(dp(6), dp(5), dp(6), dp(5))
+                    minHeight = dp(32)
+                    isClickable = true
+                    isFocusable = true
+                    stylePill(this, active)
+                }
+            }
+
+            val controls = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
+            }
+            fun addControl(view: View) {
+                val params = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                params.marginStart = dp(2)
+                params.marginEnd = dp(2)
+                controls.addView(view, params)
+            }
+
+            val sizeText = TextView(context).apply {
+                text = subtitleFontSize.toString()
+                textSize = 12f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                minWidth = dp(24)
+                setTextColor(Color.WHITE)
+            }
+            val decrease = makeCompactPill("−").apply {
+                contentDescription = getString(R.string.subtitle_font_decrease)
+            }
+            val increase = makeCompactPill("+").apply {
+                contentDescription = getString(R.string.subtitle_font_increase)
+            }
+            fun updateFontControls() {
+                sizeText.text = subtitleFontSize.toString()
+                decrease.isEnabled = subtitleFontSize > AppPreferences.MIN_SUBTITLE_FONT_SIZE
+                increase.isEnabled = subtitleFontSize < AppPreferences.MAX_SUBTITLE_FONT_SIZE
+                decrease.alpha = if (decrease.isEnabled) 1f else 0.4f
+                increase.alpha = if (increase.isEnabled) 1f else 0.4f
+            }
+            decrease.setOnClickListener {
+                subtitleFontSize = (subtitleFontSize - SUBTITLE_FONT_STEP)
+                    .coerceIn(AppPreferences.MIN_SUBTITLE_FONT_SIZE, AppPreferences.MAX_SUBTITLE_FONT_SIZE)
+                updateFontControls()
+                applySubtitleSettings()
+                val size = subtitleFontSize
+                viewLifecycleOwner.lifecycleScope.launch {
+                    preferences.setSubtitleFontSize(size)
+                }
+            }
+            increase.setOnClickListener {
+                subtitleFontSize = (subtitleFontSize + SUBTITLE_FONT_STEP)
+                    .coerceIn(AppPreferences.MIN_SUBTITLE_FONT_SIZE, AppPreferences.MAX_SUBTITLE_FONT_SIZE)
+                updateFontControls()
+                applySubtitleSettings()
+                val size = subtitleFontSize
+                viewLifecycleOwner.lifecycleScope.launch {
+                    preferences.setSubtitleFontSize(size)
+                }
+            }
+            val boldPill = makeCompactPill(getString(R.string.subtitle_bold), subtitleBold).apply {
+                setOnClickListener {
+                    subtitleBold = !subtitleBold
+                    stylePill(this, subtitleBold)
+                    applySubtitleSettings()
+                    val bold = subtitleBold
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        preferences.setSubtitleBold(bold)
                     }
                 }
-                .setNegativeButton(R.string.cancel, null)
+            }
+            val showPill = makeCompactPill(getString(R.string.subtitle_show), subtitleVisible).apply {
+                setOnClickListener {
+                    subtitleVisible = !subtitleVisible
+                    stylePill(this, subtitleVisible)
+                    applySubtitleSettings()
+                    val visible = subtitleVisible
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        preferences.setSubtitleVisible(visible)
+                    }
+                }
+            }
+            val shadowLabel = TextView(context).apply {
+                text = getString(R.string.subtitle_shadow)
+                textSize = 12f
+                includeFontPadding = false
+                setTextColor(Color.parseColor("#E0E0E0"))
+            }
+            val shadowValue = TextView(context).apply {
+                text = "${subtitleShadowPercent}%"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                minWidth = dp(30)
+                setTextColor(Color.WHITE)
+            }
+            val shadowDecrease = makeCompactPill("−").apply {
+                contentDescription = getString(R.string.subtitle_shadow_decrease)
+            }
+            val shadowIncrease = makeCompactPill("+").apply {
+                contentDescription = getString(R.string.subtitle_shadow_increase)
+            }
+            fun updateShadowControls() {
+                shadowValue.text = "${subtitleShadowPercent}%"
+                shadowDecrease.isEnabled =
+                    subtitleShadowPercent > AppPreferences.MIN_SUBTITLE_SHADOW_PERCENT
+                shadowIncrease.isEnabled =
+                    subtitleShadowPercent < AppPreferences.MAX_SUBTITLE_SHADOW_PERCENT
+                shadowDecrease.alpha = if (shadowDecrease.isEnabled) 1f else 0.4f
+                shadowIncrease.alpha = if (shadowIncrease.isEnabled) 1f else 0.4f
+            }
+            shadowDecrease.setOnClickListener {
+                subtitleShadowPercent = (subtitleShadowPercent - SUBTITLE_SHADOW_STEP)
+                    .coerceIn(
+                        AppPreferences.MIN_SUBTITLE_SHADOW_PERCENT,
+                        AppPreferences.MAX_SUBTITLE_SHADOW_PERCENT
+                    )
+                updateShadowControls()
+                applySubtitleSettings()
+                val percent = subtitleShadowPercent
+                viewLifecycleOwner.lifecycleScope.launch {
+                    preferences.setSubtitleShadowPercent(percent)
+                }
+            }
+            shadowIncrease.setOnClickListener {
+                subtitleShadowPercent = (subtitleShadowPercent + SUBTITLE_SHADOW_STEP)
+                    .coerceIn(
+                        AppPreferences.MIN_SUBTITLE_SHADOW_PERCENT,
+                        AppPreferences.MAX_SUBTITLE_SHADOW_PERCENT
+                    )
+                updateShadowControls()
+                applySubtitleSettings()
+                val percent = subtitleShadowPercent
+                viewLifecycleOwner.lifecycleScope.launch {
+                    preferences.setSubtitleShadowPercent(percent)
+                }
+            }
+            addControl(decrease)
+            addControl(sizeText)
+            addControl(increase)
+            addControl(boldPill)
+            addControl(showPill)
+            addControl(shadowLabel)
+            addControl(shadowDecrease)
+            addControl(shadowValue)
+            addControl(shadowIncrease)
+            root.addView(
+                controls,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            updateFontControls()
+            updateShadowControls()
+
+            val screenHeight = resources.displayMetrics.heightPixels
+            val maxListHeight = minOf(dp(320), (screenHeight * 0.58f).toInt())
+                .coerceAtLeast(dp(48))
+            val minListHeight = minOf(dp(200), maxListHeight)
+            val listView = ListView(context).apply {
+                adapter = ArrayAdapter(
+                    context,
+                    android.R.layout.simple_list_item_single_choice,
+                    labels
+                )
+                choiceMode = ListView.CHOICE_MODE_SINGLE
+                if (checked in labels.indices) setItemChecked(checked, true)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (labels.size * dp(48)).coerceIn(minListHeight, maxListHeight)
+                )
+            }
+            listView.setOnItemClickListener { _, _, position, _ ->
+                if (position == 0) {
+                    viewModel.setActiveSubtitle(null, emptyList())
+                    subtitleCues = emptyList()
+                    renderSubtitleAt(playerManager.currentPosition)
+                } else {
+                    val entry = subtitles[position - 1]
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val content = store.readTextFile(Uri.parse(entry.uri)).orEmpty()
+                        val cues = SrtCodec.parse(content)
+                        viewModel.setActiveSubtitle(entry, cues)
+                        subtitleCues = cues
+                        renderSubtitleAt(playerManager.currentPosition)
+                    }
+                }
+            }
+            root.addView(listView)
+
+            val titleRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(8), dp(12), dp(8))
+            }
+            val titleText = TextView(context).apply {
+                text = getString(R.string.subtitle_pick)
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                paint.isFakeBoldText = true
+            }
+            titleRow.addView(
+                titleText,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            val donePill = makeCompactPill(getString(R.string.done), active = true)
+            titleRow.addView(donePill)
+
+            val dialog = MaterialAlertDialogBuilder(context)
+                .setCustomTitle(titleRow)
+                .setView(root)
                 .show()
+            donePill.setOnClickListener { dialog.dismiss() }
+            dialog.window?.let { window ->
+                window.setDimAmount(0f)
+                window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    hide(WindowInsetsCompat.Type.systemBars())
+                    systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            }
         }
     }
 
@@ -450,11 +736,13 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
             }
-            // Seed the gesture from the shared tier so the button and the hold agree from the
-            // first touch, then mirror every slide back into PlayerManager.
+            // The button's selected tier is the hold's starting point. The gesture may slide to
+            // another signed level, but releasing it must leave the button's selection untouched.
             initialStepSeconds = { playerManager.currentHoldStepSeconds }
             onStepSizeChanged = { seconds ->
-                playerManager.setHoldStepSize(seconds)
+                updateHoldStepSizeUI(seconds)
+            }
+            onHoldEnded = {
                 updateHoldStepSizeUI(playerManager.currentHoldStepSeconds)
             }
         }
@@ -462,6 +750,89 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
             if (_binding != null) updateHoldStepSizeUI(seconds)
         }
     }
+
+    private fun observeSubtitleSettings() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            combine(
+                preferences.subtitleVisibleFlow,
+                preferences.subtitleFontSizeFlow,
+                preferences.subtitleBoldFlow
+            ) { visible, size, bold -> Triple(visible, size, bold) }
+                .collect { (visible, size, bold) ->
+                    subtitleVisible = visible
+                    subtitleFontSize = size
+                    subtitleBold = bold
+                    applySubtitleSettings()
+                }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            preferences.subtitleShadowPercentFlow.collect { percent ->
+                subtitleShadowPercent = percent
+                applySubtitleSettings()
+            }
+        }
+    }
+
+    private fun applySubtitleSettings() {
+        if (_binding == null) return
+        val view = binding.playerSection.tvSubtitlePreview
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleFontSize.toFloat())
+        view.setTypeface(subtitleTypeface, Typeface.NORMAL)
+        view.paint.isFakeBoldText = subtitleBold
+        val shadowPercent = subtitleShadowPercent.coerceIn(0, 100)
+        view.shadowOpacity = shadowPercent / 100f
+        view.invalidate()
+        updateSubtitlePosition()
+        renderSubtitleAt(playerManager.currentPosition)
+    }
+
+    private fun renderSubtitleAt(positionMs: Long) {
+        if (_binding == null) return
+        val view = binding.playerSection.tvSubtitlePreview
+        val state = viewModel.uiState.value as? VideoEditingUiState.Success
+        if (!subtitleVisible || subtitleCues.isEmpty() || state?.isAudioOnly == true) {
+            if (view.visibility != View.GONE) view.visibility = View.GONE
+            renderedSubtitleText = null
+            return
+        }
+        val cue = SrtCodec.cueAt(subtitleCues, positionMs)
+        if (cue == null || cue.text.isBlank()) {
+            if (view.visibility != View.GONE) view.visibility = View.GONE
+            renderedSubtitleText = null
+            return
+        }
+        if (view.visibility == View.VISIBLE && renderedSubtitleText == cue.text) return
+        view.text = cue.text
+        renderedSubtitleText = cue.text
+        view.visibility = View.VISIBLE
+    }
+
+    private fun updateSubtitlePosition() {
+        if (_binding == null) return
+        val surface = binding.playerSection.playerView.videoSurfaceView ?: return
+        val content = surface.parent as? View ?: surface
+        if (content.width <= 0 || content.height <= 0) return
+        val overlay = binding.playerSection.tvSubtitlePreview
+        val contentLocation = IntArray(2)
+        val parentLocation = IntArray(2)
+        content.getLocationInWindow(contentLocation)
+        binding.playerSection.root.getLocationInWindow(parentLocation)
+        val margin = dp(16)
+        val left = contentLocation[0] - parentLocation[0] + margin - overlay.paddingLeft
+        val top = contentLocation[1] - parentLocation[1] +
+            (content.height * 0.05f).toInt() - overlay.paddingTop
+        val width = (content.width - margin * 2 +
+            overlay.paddingLeft + overlay.paddingRight).coerceAtLeast(0)
+        val params = overlay.layoutParams as FrameLayout.LayoutParams
+        params.width = width
+        params.height = FrameLayout.LayoutParams.WRAP_CONTENT
+        params.gravity = Gravity.TOP or Gravity.START
+        params.leftMargin = left
+        params.topMargin = top
+        overlay.layoutParams = params
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun setupCustomSeeker() {
         seekerDelegate.setup()
@@ -535,7 +906,10 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
                     }
 
                     is VideoEditingEvent.DismissHints -> binding.seekerContainer.customVideoSeeker.dismissHints()
-                    is VideoEditingEvent.SeekToPosition -> playerManager.seekTo(event.positionMs)
+                    is VideoEditingEvent.SeekToPosition -> {
+                        playerManager.seekTo(event.positionMs)
+                        renderSubtitleAt(event.positionMs)
+                    }
                     else -> {}
                 }
             }
@@ -714,6 +1088,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
             playerManager.updatePlaybackSpeed(state.playbackSpeed, state.isPitchCorrectionEnabled)
         }
         updatePlaybackSpeedUI(state.playbackSpeed)
+        renderSubtitleAt(playerManager.currentPosition)
     }
 
     private fun updateControlsAndBadgesUI(state: VideoEditingUiState.Success) {
@@ -926,5 +1301,7 @@ class EditorFragment : BaseEditingFragment(R.layout.fragment_editor) {
          * separate step the user has to wait through.
          */
         const val EXPORT_EXIT_DELAY_MS = 1200L
+        const val SUBTITLE_FONT_STEP = 2
+        const val SUBTITLE_SHADOW_STEP = 5
     }
 }

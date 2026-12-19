@@ -1,5 +1,6 @@
 package com.tazztone.losslesscut.ui.player
 
+import android.os.Looper
 import android.view.MotionEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -7,7 +8,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -53,7 +56,7 @@ class HoldStepGestureViewTest {
 
         // A plain tap must not step; this guards the tier seeding against firing on every touch.
         assertTrue(steps.isEmpty())
-        assertEquals(10, view.let { readStepIndex(it) }.let { HoldStepGestureView.STEP_SECONDS[it] })
+        assertEquals(10, view.let { readStepIndex(it) }.let { HoldStepGestureView.STEP_LEVELS[it] })
     }
 
     @Test
@@ -63,8 +66,20 @@ class HoldStepGestureViewTest {
         view.initialStepSeconds = { 7 }
 
         motion(view, MotionEvent.ACTION_DOWN, 800f)
-        assertEquals(0, readStepIndex(view))
+        assertEquals(1, view.let { readStepIndex(it) }.let { HoldStepGestureView.STEP_LEVELS[it] })
         motion(view, MotionEvent.ACTION_UP, 800f)
+    }
+
+    @Test
+    fun `left half starts from the negated selected tier`() {
+        val view = newView()
+        view.isSteppingEnabled = { true }
+        view.initialStepSeconds = { 5 }
+
+        motion(view, MotionEvent.ACTION_DOWN, 200f)
+
+        assertEquals(-5, view.let { readStepIndex(it) }.let { HoldStepGestureView.STEP_LEVELS[it] })
+        motion(view, MotionEvent.ACTION_UP, 200f)
     }
 
     @Test
@@ -161,6 +176,64 @@ class HoldStepGestureViewTest {
         tap(view, 500f, eventTimeMs = 1100L)
 
         assertEquals(1, doubleTaps)
+    }
+
+    @Test
+    fun `hold starts from the selected tier and press side`() {
+        val view = newView()
+        val steps = mutableListOf<Long>()
+        val levels = mutableListOf<Int>()
+        view.isSteppingEnabled = { true }
+        view.onStep = { steps += it }
+        view.onStepSizeChanged = { levels += it }
+        view.initialStepSeconds = { 5 }
+
+        motion(view, MotionEvent.ACTION_DOWN, 200f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+
+        assertEquals(listOf(-5), levels)
+        assertEquals(listOf(-5_000L), steps)
+        motion(view, MotionEvent.ACTION_UP, 200f)
+    }
+
+    @Test
+    fun `sliding walks the signed step levels`() {
+        val view = newView()
+        val levels = mutableListOf<Int>()
+        val steps = mutableListOf<Long>()
+        view.isSteppingEnabled = { true }
+        view.onStep = { steps += it }
+        view.onStepSizeChanged = { levels += it }
+        view.initialStepSeconds = { 5 }
+
+        motion(view, MotionEvent.ACTION_DOWN, 800f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        motion(view, MotionEvent.ACTION_MOVE, 920f)
+        motion(view, MotionEvent.ACTION_MOVE, 800f)
+        motion(view, MotionEvent.ACTION_MOVE, 680f)
+        motion(view, MotionEvent.ACTION_MOVE, 560f)
+        motion(view, MotionEvent.ACTION_MOVE, 440f)
+        motion(view, MotionEvent.ACTION_MOVE, 320f)
+        motion(view, MotionEvent.ACTION_MOVE, 200f)
+
+        assertEquals(listOf(5, 10, 5, 1, -1, -5, -10), levels)
+        assertEquals(listOf(5_000L), steps)
+        motion(view, MotionEvent.ACTION_UP, 200f)
+    }
+
+    @Test
+    fun `hold end callback fires on release`() {
+        val view = newView()
+        var ended = 0
+        view.isSteppingEnabled = { true }
+        view.initialStepSeconds = { 5 }
+        view.onHoldEnded = { ended++ }
+
+        motion(view, MotionEvent.ACTION_DOWN, 800f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        motion(view, MotionEvent.ACTION_UP, 800f)
+
+        assertEquals(1, ended)
     }
 
     private fun readStepIndex(view: HoldStepGestureView): Int =

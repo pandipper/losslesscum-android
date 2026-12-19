@@ -37,7 +37,7 @@ Set-Location 'D:\Android\work\losslesscut-zh'
   '-PversionName=v261215-r7' '-PversionCode=7' ':app:assembleDebug'
 ```
 
-- 当前基线：**600 个单测**（engine 92 / core:domain 187 / core:data 39 / app 282）；三语 **398 条 string + 1 条 plurals**；lint 最近一次 **0 errors / 240 warnings / 1 hint**。
+- 当前基线：**635 个单测**（engine 92 / core:domain 217 / core:data 43 / app 283，2026-12-19 实测）；三语 **430 条 string + 1 条 plurals**；lint 未在 r9 重跑（r7 最近一次 **0 errors / 240 warnings / 1 hint**）。
 - 单测结果看各模块 `build/test-results/**/TEST-*.xml`，不要只看控制台。
 - 仓库里的 `scripts/dev-scripts/project-verify.sh` / `gradle-test.sh` 是上游 Bash 脚本，默认 `GRADLE_USER_HOME=/tmp/lossless-cut-gradle`，**不适合本机**。用上面的 `gradlew.bat` 命令；需要跑脚本时显式设 `GRADLE_USER_HOME=D:\Android\gradle-home`。
 - 无设备连接时：改完只能编译+单测验证，真机手感必须说明由用户自测。
@@ -55,6 +55,18 @@ Set-Location 'D:\Android\work\losslesscut-zh'
 - 原生引擎的 instrumented 测试放 `:engine/src/androidTest`；SAF / FileProvider URI 的 `IS_PENDING=0` finalize 要捕获 `UnsupportedOperationException`。
 - instrumented UI / 截图测试需要真机；当前无设备连接，不要把它们当成本地必跑项。
 - `UiAutomation.executeShellCommand()` 直接 `execvp`，没有 shell 解释器；避免 `&&`、`||`、管道，或包一层 `sh -c "..."`。
+
+## 极简实现约束（反过度设计）
+
+- 只解决当前明确复现的需求或 bug；不写为“以后可能用得上”的兜底、兼容层、配置项或抽象。
+- 先找仓库里已有的实现，能复用就复用；能改现有函数就不新建包装层、工具类或文件。
+- 不为假想异常加防御：不多加 try-catch、重试、状态机或 fallback。
+  - 例外：项目规范已点名的真实失败路径（SAF / IO / 权限 / 取消 / 诊断代码不得拖垮主流程）照常处理。
+- MVP 不等于跳过验收：测试、三语资源同步、格式与构建校验该做还得做。
+- 出现以下任一情况，先说明理由并等确认：
+  - 需要新文件、新接口、新抽象或新依赖；
+  - 修一个小问题要动超过 2 个源文件或新增超过 30 行逻辑（测试、资源同步、纯格式不计）。
+- 项目 AGENTS.md 或模板明确要求的结构，不适用本条。
 
 ## 改动规则
 
@@ -76,16 +88,18 @@ Set-Location 'D:\Android\work\losslesscut-zh'
 
 ## 主 agent + 子 agent
 
-默认由主 agent（`lead`）直接做，不强制委托。只在以下两类使用子 agent：
+默认由主 agent（`lead`）直接做，不强制委托。只在以下三类使用子 agent：
 
 1. **只读调研**：查库/查资料/读长日志/比较方案。子 agent 必须只读，返回“结论 + 证据路径 + 未验证项”。
 2. **独立审查**：一个子 agent 查是否符合项目规范，另一个查是否满足本次需求；主 agent 汇总，不合并两轴结论。
+3. **卡壳诊断**：同一问题连续 2 次未解决时，按工作区 `AGENTS.md` 的“卡壳诊断与交接规则”启动只读子代理；返回“根因 + 证据（路径与行号）+ 最小改法 + 验收标准 + 验证命令”，不写文件、不跑构建。
 
 规则：
 
 - 同一仓库的写操作不要并发；需要并行写时先隔离（分支/worktree），否则串行。
 - 同一时间只允许一个 Gradle/构建任务；子 agent 不得并发编译。
-- 子 agent 任务必须写清输入路径、输出格式、禁止修改的文件；主 agent 负责最终 diff 审查和验证。
+- 子 agent 任务必须写清输入路径、输出格式、禁止修改的文件；主 agent 负责最终 diff 审查和验证；子 agent 返回后先核对 `git status`，确认没有越权改动。
+- 子 agent 同样遵守上面的“极简实现约束”。
 - 需要完整对话上下文的连续修改留在主对话；独立问题用 `subagent`，需要继承历史的用 `subagent_fork`。
 
 ## 项目 skills

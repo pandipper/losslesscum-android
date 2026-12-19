@@ -2,10 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- A dependency AAR contributes ACCESS_NETWORK_STATE via manifest merge; -->
-    <!-- the app only plays local SAF/MediaStore URIs, so strip it. -->
-    <!-- (No marker for INTERNET: no AAR contributes it, and a remove marker -->
-    <!-- with no other declaration present only emits a merge warning.) -->
+    <!-- SubtitleCat lookups need INTERNET. ACCESS_NETWORK_STATE is contributed by a
+         dependency AAR via manifest merge; the app does not read connectivity state, so strip it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application

@@ -79,6 +79,29 @@ public class SrtCodecTest {
     }
 
     @Test
+    public fun `cueAt binary searches the active cue`() {
+        val cues = listOf(
+            SrtCue(1_000L, 2_000L, "first"),
+            SrtCue(3_000L, 4_000L, "second"),
+            SrtCue(5_000L, 6_000L, "third")
+        )
+
+        assertEquals("first", SrtCodec.cueAt(cues, 1_000L)?.text)
+        assertEquals("first", SrtCodec.cueAt(cues, 1_999L)?.text)
+        assertEquals(null, SrtCodec.cueAt(cues, 2_000L))
+        assertEquals("second", SrtCodec.cueAt(cues, 3_500L)?.text)
+        assertEquals(null, SrtCodec.cueAt(cues, 7_000L))
+    }
+
+    @Test
+    public fun `cueAt returns null before the first cue`() {
+        val cues = listOf(SrtCue(1_000L, 2_000L, "first"))
+
+        assertEquals(null, SrtCodec.cueAt(cues, 999L))
+        assertEquals(null, SrtCodec.cueAt(emptyList(), 0L))
+    }
+
+    @Test
     public fun `sliceToRanges rebases the first range to zero`() {
         val cues = listOf(SrtCue(10_000L, 12_000L, "a"))
         val sliced = SrtCodec.sliceToRanges(cues, listOf(10_000L..20_000L))

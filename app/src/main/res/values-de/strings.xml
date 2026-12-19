@@ -336,7 +336,7 @@
     <string name="hold_step_hud_right">%1$s →</string>
     <string name="hold_step_seconds">%1$ds</string>
     <string name="setting_hold_step_enabled">Halten zum Schritt</string>
-    <string name="setting_hold_step_enabled_desc">Im Pausenzustand linke Hälfte halten zum Zurückspulen, rechte Hälfte zum Vorspulen. Seitlich wischen wählt 1s / 5s / 10s.</string>
+    <string name="setting_hold_step_enabled_desc">Im Pausenzustand linke Hälfte halten zum Zurückspulen, rechte Hälfte zum Vorspulen. Seitlich wischen während des Haltens ändert Schrittweite und Richtung.</string>
     <string name="rotate_layout">Ausrichtung</string>
     <string name="lock_segment">Segment sperren</string>
     <string name="unlock_segment">Segment entsperren</string>
@@ -349,6 +349,13 @@
     <string name="working_dir_browse">Andere Dateien durchsuchen</string>
     <string name="subtitle_pick">Untertitel</string>
     <string name="subtitle_none">Keine</string>
+    <string name="subtitle_show">Untertitel anzeigen</string>
+    <string name="subtitle_bold">Fett</string>
+    <string name="subtitle_shadow">Schatten</string>
+    <string name="subtitle_shadow_decrease">Schatten schwächer</string>
+    <string name="subtitle_shadow_increase">Schatten stärker</string>
+    <string name="subtitle_font_decrease">Schrift verkleinern</string>
+    <string name="subtitle_font_increase">Schrift vergrößern</string>
     <string name="subtitle_export_done">Untertitel gespeichert: %1$s</string>
     <string name="archive_folder">Archivordner</string>
     <string name="archive_folder_desc">Originale werden hierher kopiert, bevor sie gelöscht werden.</string>
@@ -402,6 +409,17 @@
     <string name="subtitle_match_select_all">Select all</string>
     <string name="subtitle_match_clear_all">Clear all</string>
     <string name="subtitle_match_confirm">Write subtitles</string>
+    <string name="organize_names_entry">Namen ordnen</string>
+    <string name="organize_names_title">Namen ordnen</string>
+    <string name="organize_names_scanning">Wird gescannt…</string>
+    <string name="organize_names_empty">Keine Videos zum Umbenennen</string>
+    <string name="organize_names_blocked">Name existiert bereits</string>
+    <string name="organize_names_select_all">Alle auswählen</string>
+    <string name="organize_names_clear_all">Auswahl aufheben</string>
+    <string name="organize_names_confirm">Umbenennen</string>
+    <string name="download_subtitles_entry">Untertitel laden</string>
+    <string name="download_subtitles_running">Lädt herunter (%1$d/%2$d)</string>
+    <string name="download_subtitles_done">Fertig, %1$d Untertitel hinzugefügt</string>
 
     <!-- Untertitel-Nummernregeln -->
     <string name="category_subtitle">Subtitles</string>

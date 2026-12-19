@@ -72,6 +72,41 @@ public class SubtitleMatchingTest {
     }
 
     @Test
+    public fun `host prefix is skipped and the 4-6 letter code is used`() {
+        val info = SubtitleNameParser.parse("hhd800.com@MIDA-123.com.mp4", rules)
+        assertEquals("MIDA-123", info.normalizedKey)
+        assertNull(info.timecodeRange)
+    }
+
+    @Test
+    public fun `three letter prefixes are not treated as numbers`() {
+        assertNull(SubtitleNameParser.parse("ABP-123.mp4", rules).normalizedKey)
+    }
+
+    @Test
+    public fun `parser returns key and timecode together`() {
+        val name = "RTX_mida-014_09m40s556ms-15m40s556ms.mp4"
+        val info = SubtitleNameParser.parse(name, rules)
+        assertEquals("MIDA-014", info.normalizedKey)
+        assertEquals(SubtitleTimecode.find(name)?.range, info.timecodeRange)
+        assertEquals(ClipTimeRange(580_556L, 940_556L), info.timeRange)
+    }
+
+    @Test
+    public fun `duplicate keys keep one subtitle per key`() {
+        val entries = listOf(
+            entry("MIDA-014_09m40s556ms-15m40s556ms.mp4", WorkingDirectoryEntry.Kind.VIDEO),
+            entry("RTX_mida-014_zh.srt", WorkingDirectoryEntry.Kind.SUBTITLE),
+            entry("MIDA-014_zh.srt", WorkingDirectoryEntry.Kind.SUBTITLE)
+        )
+
+        val pairs = SubtitlePairing.pair(entries, rules)
+
+        assertEquals(1, pairs.size)
+        assertEquals("RTX_mida-014_zh.srt", pairs[0].subtitle.displayName)
+    }
+
+    @Test
     public fun `separators are ignored when normalizing`() {
         assertEquals("HUNTB-123", SubtitleNumberExtractor.normalize("huntb 123"))
         assertEquals("HUNTB-123", SubtitleNumberExtractor.normalize("HUNTB_123"))
